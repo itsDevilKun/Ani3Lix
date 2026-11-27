@@ -1,0 +1,225 @@
+export const PROVIDER_META = {
+  anizone: { label: "AniZone", badge: "HLS + Subs" },
+  anihq: { label: "AniHQ", badge: "Sub / Dub" },
+  reanime: { label: "Reanime", badge: "Multi-Server" },
+  anikoto: { label: "AniKoto", badge: "Broad" },
+  pahenime: { label: "Pahenime", badge: "Verified" },
+  aniwaves: { label: "AniWaves", badge: "HLS / MP4" },
+  animenosub: { label: "AnimeNoSub", badge: "Sub / Dub" },
+  animegg: { label: "AnimeGG", badge: "Fast" },
+  kaa: { label: "KickassAnime", badge: "Multi" },
+  animedunya: { label: "AnimeDunya", badge: "HLS + Subs" },
+  animeonsen: { label: "AnimeOnsen", badge: "Sub + Subs" },
+  anipm: { label: "Ani.pm", badge: "Soft / Hard" },
+};
+
+export function pickTitle(titleObj) {
+  if (!titleObj) return "Untitled Anime";
+  return titleObj.english || titleObj.romaji || titleObj.native || "Untitled Anime";
+}
+
+export async function checkApiHealth() {
+  const res = await fetch("/api/health");
+  if (!res.ok) throw new Error("Proxy offline");
+  const health = await res.json();
+  // Also ping anivexa root
+  try {
+    const apiRes = await fetch("/api/anivexa/");
+    if (!apiRes.ok) return { ...health, apiOnline: false };
+    return { ...health, apiOnline: true, apiName: "Anivexa API" };
+  } catch {
+    return { ...health, apiOnline: false };
+  }
+}
+
+export async function fetchHome() {
+  const res = await fetch("/api/anilist/home");
+  if (!res.ok) throw new Error(`Failed to load home (${res.status})`);
+  return res.json();
+}
+
+export async function searchAnime(params = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  }
+  const res = await fetch(`/api/anilist/search?${qs.toString()}`);
+  if (!res.ok) throw new Error(`Search failed (${res.status})`);
+  return res.json();
+}
+
+export async function fetchAnimeDetail(id) {
+  const res = await fetch(`/api/anilist/anime/${id}`);
+  if (!res.ok) throw new Error(`Anime not found (${res.status})`);
+  return res.json();
+}
+
+export async function fetchMappings(id) {
+  const res = await fetch(`/api/anivexa/map/${id}`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function fetchEpisodes(id, providers = []) {
+  const path =
+    providers.length > 0
+      ? `/api/anivexa/episodes/${providers.join("/")}/${id}`
+      : `/api/anivexa/episodes/${id}`;
+  const res = await fetch(path);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to load episodes (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function fetchWatchSources(provider, animeId, audio, episode) {
+  let path;
+  if (episode?.id && String(episode.id).startsWith(`${provider}-`)) {
+    path = `/api/anivexa/watch/${provider}/${animeId}/${audio}/${episode.id}`;
+  } else {
+    const epNum = episode?.number ?? episode;
+    path = `/api/anivexa/watch/${provider}/${animeId}/${audio}/${provider}-${epNum}`;
+  }
+  const res = await fetch(path);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Watch route failed (${res.status})`);
+  }
+  return data;
+}
+
+export function buildProxyStreamUrl(url, headers = {}, playlistKey = "") {
+  if (!url) return "";
+  const referer = headers?.Referer || headers?.referer || "";
+  const origin = headers?.Origin || headers?.origin || "";
+  const params = new URLSearchParams({ url });
+  if (referer) params.set("referer", referer);
+  if (origin) params.set("origin", origin);
+
+  if (playlistKey) {
+    params.set("key", playlistKey);
+    return `/api/proxy/flix?${params.toString()}`;
+  }
+  return `/api/proxy/stream?${params.toString()}`;
+}
+
+/**
+ * Normalizes the heterogeneous watch payloads returned by Anivexa-API's 12 providers
+ * into a uniform list of playable HLS/MP4 sources, embed fallbacks, and subtitles.
+ */
+export function normalizeWatchPayload(payload, provider) {
+  const playableSources = [];
+  const embeds = [];
+  const subtitles = [];
+
+  const topHeaders = payload?.headers || {};
+  const topKey = payload?.playlistKey || "";
+
+  const pushSource = (item, fallbackLabel) => {
+    if (!item) return;
+    if (typeof item === "string") {
+      playableSources.push({
+        label: fallbackLabel || "Default",
+        url: item,
+        isM3U8: /\.m3u8(\?|$)/i.test(item),
+        headers: topHeaders,
+        playlistKey: topKey,
+      });
+      return;
+    }
+
+    const url =
+      item.url ||
+      item.file ||
+      item.src ||
+      item.stream_url ||
+      item.streamUrl ||
+      item.hls ||
+      item.dash ||
+      null;
+
+    const embedUrl = item.embed || item.embedUrl || item.embed_url || null;
+    const headers = { ...topHeaders, ...(item.headers || {}) };
+    const playlistKey = item.playlistKey || topKey || "";
+
+    if (url && typeof url === "string") {
+      const isM3U8 =
+        Boolean(item.isM3U8) ||
+        item.type === "hls" ||
+        /\.m3u8(\?|$)/i.test(url) ||
+        Boolean(playlistKey);
+
+      playableSources.push({
+        label: item.quality || item.label || item.server || item.name || fallbackLabel || "Auto",
+        url,
+        isM3U8,
+        isDash: item.type === "dash" || /\.mpd(\?|$)/i.test(url),
+        headers,
+        playlistKey,
+      });
+    }
+
+    if (embedUrl && typeof embedUrl === "string") {
+      embeds.push({
+        label: item.server || item.name || item.quality || fallbackLabel || "Embed Player",
+        url: embedUrl,
+      });
+    }
+  };
+
+  if (Array.isArray(payload?.sources)) {
+    payload.sources.forEach((s, i) => pushSource(s, `Source ${i + 1}`));
+  }
+  if (Array.isArray(payload?.streams)) {
+    payload.streams.forEach((s, i) => pushSource(s, `Stream ${i + 1}`));
+  }
+  if (Array.isArray(payload?.servers)) {
+    payload.servers.forEach((s, i) => pushSource(s, `Server ${i + 1}`));
+  }
+  if (payload?.source) pushSource(payload.source, "Primary");
+  if (payload?.url || payload?.hls || payload?.file) pushSource(payload, "Primary");
+  if (payload?.embed || payload?.embedUrl || payload?.embed_url) {
+    embeds.push({
+      label: `${PROVIDER_META[provider]?.label || provider} Embed`,
+      url: payload.embed || payload.embedUrl || payload.embed_url,
+    });
+  }
+
+  const rawSubs = payload?.subtitles || payload?.tracks || [];
+  if (Array.isArray(rawSubs)) {
+    rawSubs.forEach((sub, idx) => {
+      const url = sub?.url || sub?.file || sub?.src;
+      if (!url) return;
+      subtitles.push({
+        url,
+        label: sub.lang || sub.label || sub.language || `Subtitle ${idx + 1}`,
+        lang: (sub.lang || sub.label || "en").slice(0, 2).toLowerCase(),
+        isDefault: Boolean(sub.default) || /eng/i.test(sub.lang || sub.label || ""),
+      });
+    });
+  }
+
+  // Deduplicate by URL
+  const seenUrls = new Set();
+  const dedupedSources = playableSources.filter((s) => {
+    if (seenUrls.has(s.url)) return false;
+    seenUrls.add(s.url);
+    return true;
+  });
+
+  const seenEmbeds = new Set();
+  const dedupedEmbeds = embeds.filter((e) => {
+    if (seenEmbeds.has(e.url)) return false;
+    seenEmbeds.add(e.url);
+    return true;
+  });
+
+  return {
+    playableSources: dedupedSources,
+    embeds: dedupedEmbeds,
+    subtitles,
+    intro: payload?.intro || null,
+    outro: payload?.outro || null,
+  };
+}

@@ -1,0 +1,640 @@
+import "dotenv/config";
+import http from "node:http";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { dirname, join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import anivexaWorker from "../backend/index.js";
+
+const __dir = dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = join(__dir, "..");
+const DIST_DIR = join(ROOT_DIR, "dist");
+
+const PORT = Number(process.env.PORT) || 4001;
+const ANIVEXA_API_URL = process.env.ANIVEXA_API_URL
+  ? process.env.ANIVEXA_API_URL.replace(/\/+$/, "")
+  : null;
+const ANILIST_ENDPOINT = "https://graphql.anilist.co";
+const DEFAULT_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+};
+
+// Simple in-memory TTL cache for AniList responses
+const cache = new Map();
+function getCached(key) {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.data;
+}
+function setCached(key, data, ttlMs) {
+  if (cache.size > 300) {
+    const oldest = cache.keys().next().value;
+    cache.delete(oldest);
+  }
+  cache.set(key, { data, expiresAt: Date.now() + ttlMs });
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "*",
+  });
+  res.end(body);
+}
+
+async function queryAniList(query, variables = {}) {
+  const res = await fetch(ANILIST_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": DEFAULT_UA,
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`AniList HTTP ${res.status}: ${text.slice(0, 200)}`);
+  }
+  const json = await res.json();
+  if (json.errors?.length) {
+    throw new Error(json.errors[0].message || "AniList GraphQL error");
+  }
+  return json.data;
+}
+
+const MEDIA_CARD_FIELDS = `
+  id
+  idMal
+  title { romaji english native }
+  coverImage { extraLarge large color }
+  bannerImage
+  format
+  episodes
+  duration
+  status
+  season
+  seasonYear
+  averageScore
+  popularity
+  genres
+  description(asHtml: false)
+  nextAiringEpisode { episode airingAt timeUntilAiring }
+`;
+
+function currentAnimeSeason() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const year = now.getFullYear();
+  if (month <= 3) return { season: "WINTER", year };
+  if (month <= 6) return { season: "SPRING", year };
+  if (month <= 9) return { season: "SUMMER", year };
+  return { season: "FALL", year };
+}
+
+async function handleAniListHome(res) {
+  const cached = getCached("anilist:home");
+  if (cached) return sendJson(res, 200, cached);
+
+  const { season, year } = currentAnimeSeason();
+  const query = `
+    query ($season: MediaSeason, $year: Int) {
+      trending: Page(page: 1, perPage: 16) {
+        media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+      season: Page(page: 1, perPage: 16) {
+        media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+      popular: Page(page: 1, perPage: 16) {
+        media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+      topRated: Page(page: 1, perPage: 16) {
+        media(type: ANIME, sort: SCORE_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+    }
+  `;
+
+  const data = await queryAniList(query, { season, year });
+  const payload = {
+    season: { season, year },
+    trending: data.trending?.media ?? [],
+    seasonal: data.season?.media ?? [],
+    popular: data.popular?.media ?? [],
+    topRated: data.topRated?.media ?? [],
+  };
+  setCached("anilist:home", payload, 10 * 60_000);
+  sendJson(res, 200, payload);
+}
+
+async function handleAniListSearch(urlObj, res) {
+  const q = urlObj.searchParams.get("q")?.trim() || undefined;
+  const genre = urlObj.searchParams.get("genre")?.trim() || undefined;
+  const format = urlObj.searchParams.get("format")?.trim() || undefined;
+  const status = urlObj.searchParams.get("status")?.trim() || undefined;
+  const sortParam = urlObj.searchParams.get("sort")?.trim() || (q ? "SEARCH_MATCH" : "TRENDING_DESC");
+  const page = Math.max(1, Number(urlObj.searchParams.get("page")) || 1);
+  const perPage = Math.min(30, Math.max(1, Number(urlObj.searchParams.get("perPage")) || 24));
+
+  const cacheKey = `anilist:search:${JSON.stringify({ q, genre, format, status, sortParam, page, perPage })}`;
+  const cached = getCached(cacheKey);
+  if (cached) return sendJson(res, 200, cached);
+
+  const query = `
+    query (
+      $page: Int,
+      $perPage: Int,
+      $search: String,
+      $genre: String,
+      $format: MediaFormat,
+      $status: MediaStatus,
+      $sort: [MediaSort]
+    ) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo {
+          total
+          currentPage
+          lastPage
+          hasNextPage
+        }
+        media(
+          type: ANIME,
+          isAdult: false,
+          search: $search,
+          genre: $genre,
+          format: $format,
+          status: $status,
+          sort: $sort
+        ) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+    }
+  `;
+
+  const data = await queryAniList(query, {
+    page,
+    perPage,
+    search: q,
+    genre,
+    format,
+    status,
+    sort: [sortParam],
+  });
+
+  const payload = {
+    pageInfo: data.Page?.pageInfo ?? { currentPage: page, hasNextPage: false },
+    media: data.Page?.media ?? [],
+  };
+  setCached(cacheKey, payload, 5 * 60_000);
+  sendJson(res, 200, payload);
+}
+
+async function handleAniListDetail(id, res) {
+  const cacheKey = `anilist:detail:${id}`;
+  const cached = getCached(cacheKey);
+  if (cached) return sendJson(res, 200, cached);
+
+  const query = `
+    query ($id: Int) {
+      Media(id: $id, type: ANIME) {
+        ${MEDIA_CARD_FIELDS}
+        synonyms
+        source
+        countryOfOrigin
+        trailer { id site thumbnail }
+        studios(isMain: true) {
+          nodes { id name }
+        }
+        relations {
+          edges {
+            relationType
+            node {
+              id
+              title { romaji english }
+              coverImage { large }
+              format
+              type
+              status
+            }
+          }
+        }
+        recommendations(page: 1, perPage: 10, sort: RATING_DESC) {
+          nodes {
+            mediaRecommendation {
+              ${MEDIA_CARD_FIELDS}
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const data = await queryAniList(query, { id: Number(id) });
+  if (!data?.Media) return sendJson(res, 404, { error: "Anime not found" });
+
+  setCached(cacheKey, data.Media, 15 * 60_000);
+  sendJson(res, 200, data.Media);
+}
+
+// --- FlixCloud helpers (from Anivexa-API README) ---
+const FLIX_IMAGE_XOR_KEY = Uint8Array.from([
+  157, 42, 241, 71, 179, 142, 92, 112,
+  166, 25, 228, 59, 216, 98, 15, 197,
+]);
+
+function decryptFlixManifest(rawBuffer, playlistKey) {
+  const trimmed = Buffer.from(rawBuffer).toString("utf8").trim();
+  if (trimmed.startsWith("#EXTM3U")) return trimmed;
+
+  const key = Buffer.from(playlistKey, "base64");
+  const payload = Buffer.from(trimmed, "base64");
+  const out = Buffer.alloc(payload.length);
+  for (let i = 0; i < payload.length; i++) {
+    out[i] = payload[i] ^ key[i % key.length];
+  }
+  const text = out.toString("utf8").trim();
+  if (!text.startsWith("#EXTM3U")) {
+    throw new Error("FlixCloud manifest decrypt failed");
+  }
+  return text;
+}
+
+function unwrapFlixImageSegment(bodyBuffer) {
+  const body = Buffer.isBuffer(bodyBuffer) ? bodyBuffer : Buffer.from(bodyBuffer);
+  let offset = 0;
+  let needsXor = false;
+
+  const isWebp =
+    body.length > 12 &&
+    body[0] === 0x52 && body[1] === 0x49 && body[2] === 0x46 && body[3] === 0x46 &&
+    body[8] === 0x57 && body[9] === 0x45 && body[10] === 0x42 && body[11] === 0x50;
+
+  const isPng =
+    body.length > 8 &&
+    body[0] === 0x89 && body[1] === 0x50 && body[2] === 0x4e && body[3] === 0x47 &&
+    body[4] === 0x0d && body[5] === 0x0a && body[6] === 0x1a && body[7] === 0x0a;
+
+  if (isWebp) {
+    offset = 12;
+    needsXor = body[offset] !== 0x47;
+  } else if (isPng) {
+    offset = 8;
+    needsXor = body[offset] !== 0x47;
+  }
+
+  if (!offset) return body;
+
+  const out = Buffer.from(body.subarray(offset));
+  if (needsXor) {
+    for (let i = 0; i < out.length; i++) {
+      out[i] ^= FLIX_IMAGE_XOR_KEY[i % FLIX_IMAGE_XOR_KEY.length];
+    }
+  }
+  return out;
+}
+
+function buildProxyHeaders(referer, origin, rangeHeader) {
+  const headers = {
+    "User-Agent": DEFAULT_UA,
+    Accept: "*/*",
+  };
+  if (referer) headers.Referer = referer;
+  if (origin) headers.Origin = origin;
+  if (rangeHeader) headers.Range = rangeHeader;
+  return headers;
+}
+
+function makeProxyUrl(route, targetUrl, referer, origin, extra = {}) {
+  const params = new URLSearchParams({ url: targetUrl });
+  if (referer) params.set("referer", referer);
+  if (origin) params.set("origin", origin);
+  for (const [k, v] of Object.entries(extra)) {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  }
+  return `${route}?${params.toString()}`;
+}
+
+function rewriteM3u8(text, baseUrl, referer, origin, route = "/api/proxy/stream", segRoute = "/api/proxy/stream", extra = {}) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+
+      if (trimmed.startsWith("#")) {
+        // Rewrite URI="..." inside EXT-X-KEY, EXT-X-MAP, EXT-X-MEDIA, etc.
+        return line.replace(/URI="([^"]+)"/g, (_m, uri) => {
+          try {
+            const abs = new URL(uri, baseUrl).toString();
+            const isPlaylist = /\.m3u8(\?|$)/i.test(abs);
+            const targetRoute = isPlaylist ? route : segRoute;
+            return `URI="${makeProxyUrl(targetRoute, abs, referer, origin, isPlaylist ? extra : {})}"`;
+          } catch {
+            return `URI="${uri}"`;
+          }
+        });
+      }
+
+      try {
+        const abs = new URL(trimmed, baseUrl).toString();
+        const isPlaylist = /\.m3u8(\?|$)/i.test(abs);
+        const targetRoute = isPlaylist ? route : segRoute;
+        return makeProxyUrl(targetRoute, abs, referer, origin, isPlaylist ? extra : {});
+      } catch {
+        return line;
+      }
+    })
+    .join("\n");
+}
+
+function assertHttpUrl(raw) {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Only http/https URLs are allowed");
+  }
+  return parsed.toString();
+}
+
+async function handleStreamProxy(req, res, urlObj) {
+  const rawUrl = urlObj.searchParams.get("url");
+  if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
+
+  let targetUrl;
+  try {
+    targetUrl = assertHttpUrl(rawUrl);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const referer = urlObj.searchParams.get("referer") || "";
+  const origin = urlObj.searchParams.get("origin") || "";
+
+  const upstream = await fetch(targetUrl, {
+    headers: buildProxyHeaders(referer, origin, req.headers.range),
+    redirect: "follow",
+  });
+
+  if (!upstream.ok && upstream.status !== 206) {
+    return sendJson(res, upstream.status, { error: `Upstream HTTP ${upstream.status}` });
+  }
+
+  const contentType = upstream.headers.get("content-type") || "";
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  const looksLikeM3u8 =
+    /mpegurl|m3u8/i.test(contentType) ||
+    /\.m3u8(\?|$)/i.test(targetUrl) ||
+    buf.subarray(0, 7).toString("utf8") === "#EXTM3U";
+
+  if (looksLikeM3u8) {
+    const rewritten = rewriteM3u8(buf.toString("utf8"), upstream.url || targetUrl, referer, origin);
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-cache",
+    });
+    return res.end(rewritten);
+  }
+
+  const headers = {
+    "Content-Type": contentType || "application/octet-stream",
+    "Access-Control-Allow-Origin": "*",
+    "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
+  };
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) headers["Content-Range"] = contentRange;
+  headers["Content-Length"] = String(buf.length);
+
+  res.writeHead(upstream.status, headers);
+  res.end(buf);
+}
+
+async function handleFlixManifestProxy(res, urlObj) {
+  const rawUrl = urlObj.searchParams.get("url");
+  const playlistKey = urlObj.searchParams.get("key") || "";
+  if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
+
+  let targetUrl;
+  try {
+    targetUrl = assertHttpUrl(rawUrl);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const referer = urlObj.searchParams.get("referer") || "https://flixcloud.cc/";
+  const origin = urlObj.searchParams.get("origin") || "https://flixcloud.cc";
+
+  const upstream = await fetch(targetUrl, {
+    headers: buildProxyHeaders(referer, origin),
+    redirect: "follow",
+  });
+
+  if (!upstream.ok) {
+    return sendJson(res, upstream.status, { error: `Flix manifest HTTP ${upstream.status}` });
+  }
+
+  const rawBuf = Buffer.from(await upstream.arrayBuffer());
+  const plainText = playlistKey ? decryptFlixManifest(rawBuf, playlistKey) : rawBuf.toString("utf8");
+  const rewritten = rewriteM3u8(
+    plainText,
+    upstream.url || targetUrl,
+    referer,
+    origin,
+    "/api/proxy/flix",
+    "/api/proxy/flix-seg",
+    { key: playlistKey }
+  );
+
+  res.writeHead(200, {
+    "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-cache",
+  });
+  res.end(rewritten);
+}
+
+async function handleFlixSegmentProxy(res, urlObj) {
+  const rawUrl = urlObj.searchParams.get("url");
+  if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
+
+  let targetUrl;
+  try {
+    targetUrl = assertHttpUrl(rawUrl);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const referer = urlObj.searchParams.get("referer") || "https://flixcloud.cc/";
+  const origin = urlObj.searchParams.get("origin") || "https://flixcloud.cc";
+
+  const upstream = await fetch(targetUrl, {
+    headers: buildProxyHeaders(referer, origin),
+    redirect: "follow",
+  });
+
+  if (!upstream.ok) {
+    return sendJson(res, upstream.status, { error: `Flix segment HTTP ${upstream.status}` });
+  }
+
+  const rawBuf = Buffer.from(await upstream.arrayBuffer());
+  const unwrapped = unwrapFlixImageSegment(rawBuf);
+
+  res.writeHead(200, {
+    "Content-Type": "video/mp2t",
+    "Content-Length": String(unwrapped.length),
+    "Access-Control-Allow-Origin": "*",
+  });
+  res.end(unwrapped);
+}
+
+async function handleAnivexaForward(req, res, pathname, search) {
+  const targetPath = pathname.replace(/^\/api\/anivexa/, "") || "/";
+
+  if (!ANIVEXA_API_URL) {
+    try {
+      const host = req.headers.host || `localhost:${PORT}`;
+      const requestUrl = `http://${host}${targetPath}${search}`;
+      const request = new Request(requestUrl, {
+        method: req.method,
+        headers: req.headers,
+      });
+      const response = await anivexaWorker.fetch(request, { API_VERSION: "2.3" });
+      res.statusCode = response.status;
+      for (const [k, v] of response.headers) res.setHeader(k, v);
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      const buf = Buffer.from(await response.arrayBuffer());
+      return res.end(buf);
+    } catch (err) {
+      return sendJson(res, 500, {
+        error: "Embedded Anivexa API error",
+        detail: err.message,
+      });
+    }
+  }
+
+  const targetUrl = `${ANIVEXA_API_URL}${targetPath}${search}`;
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: req.method,
+      headers: { Accept: "application/json" },
+    });
+    const text = await upstream.text();
+    res.writeHead(upstream.status, {
+      "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end(text);
+  } catch (err) {
+    sendJson(res, 502, {
+      error: `Unable to reach Anivexa API at ${ANIVEXA_API_URL}`,
+      detail: err.message,
+    });
+  }
+}
+
+function serveStaticDist(res, pathname) {
+  if (!existsSync(DIST_DIR)) return false;
+  const safePath = pathname === "/" ? "/index.html" : pathname.replace(/\.\./g, "");
+  let filePath = join(DIST_DIR, safePath);
+
+  if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
+    filePath = join(DIST_DIR, "index.html");
+  }
+  if (!existsSync(filePath)) return false;
+
+  const ext = extname(filePath);
+  const content = readFileSync(filePath);
+  res.writeHead(200, {
+    "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+  });
+  res.end(content);
+  return true;
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    });
+    return res.end();
+  }
+
+  const urlObj = new URL(req.url, `http://localhost:${PORT}`);
+  const { pathname, search } = urlObj;
+
+  try {
+    if (pathname === "/api/health") {
+      return sendJson(res, 200, {
+        ok: true,
+        mode: ANIVEXA_API_URL ? "external" : "embedded",
+        anivexaApiUrl: ANIVEXA_API_URL || "in-process",
+      });
+    }
+    if (pathname === "/api/anilist/home") {
+      return await handleAniListHome(res);
+    }
+    if (pathname === "/api/anilist/search") {
+      return await handleAniListSearch(urlObj, res);
+    }
+    const detailMatch = pathname.match(/^\/api\/anilist\/anime\/(\d+)$/);
+    if (detailMatch) {
+      return await handleAniListDetail(detailMatch[1], res);
+    }
+    if (pathname.startsWith("/api/anivexa")) {
+      return await handleAnivexaForward(req, res, pathname, search);
+    }
+    if (pathname === "/api/proxy/stream") {
+      return await handleStreamProxy(req, res, urlObj);
+    }
+    if (pathname === "/api/proxy/flix") {
+      return await handleFlixManifestProxy(res, urlObj);
+    }
+    if (pathname === "/api/proxy/flix-seg") {
+      return await handleFlixSegmentProxy(res, urlObj);
+    }
+
+    if (serveStaticDist(res, pathname)) return;
+
+    sendJson(res, 404, { error: "Not found" });
+  } catch (err) {
+    console.error(`[proxy error] ${pathname}:`, err);
+    if (!res.headersSent) {
+      sendJson(res, 500, { error: err.message || "Internal server error" });
+    } else {
+      res.end();
+    }
+  }
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(
+    `Anivexa Web Server → http://0.0.0.0:${PORT} (API: ${ANIVEXA_API_URL || "embedded in-process"})`
+  );
+});

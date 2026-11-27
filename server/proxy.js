@@ -1,5 +1,6 @@
 import "dotenv/config";
 import http from "node:http";
+import { Readable } from "node:stream";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -405,11 +406,32 @@ async function handleStreamProxy(req, res, urlObj) {
   }
 
   const contentType = upstream.headers.get("content-type") || "";
-  const buf = Buffer.from(await upstream.arrayBuffer());
-  const looksLikeM3u8 =
+  const isDefinitelyM3u8 =
     /mpegurl|m3u8/i.test(contentType) ||
-    /\.m3u8(\?|$)/i.test(targetUrl) ||
-    buf.subarray(0, 7).toString("utf8") === "#EXTM3U";
+    /\.m3u8(\?|$)/i.test(targetUrl);
+  const isLikelyBinaryMedia =
+    /video\/|audio\/|mp2t|mp4|webm|octet-stream/i.test(contentType) &&
+    !/\.m3u8(\?|$)/i.test(targetUrl) &&
+    !/\.png(\?|$)/i.test(targetUrl);
+
+  if (!isDefinitelyM3u8 && isLikelyBinaryMedia && upstream.body) {
+    const headers = {
+      "Content-Type": contentType || "application/octet-stream",
+      "Access-Control-Allow-Origin": "*",
+      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
+    };
+    const contentRange = upstream.headers.get("content-range");
+    const contentLength = upstream.headers.get("content-length");
+    if (contentRange) headers["Content-Range"] = contentRange;
+    if (contentLength) headers["Content-Length"] = contentLength;
+
+    res.writeHead(upstream.status, headers);
+    return Readable.fromWeb(upstream.body).pipe(res);
+  }
+
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  const headText = buf.subarray(0, 64).toString("utf8").trimStart();
+  const looksLikeM3u8 = isDefinitelyM3u8 || headText.startsWith("#EXTM3U");
 
   if (looksLikeM3u8) {
     const rewritten = rewriteM3u8(buf.toString("utf8"), upstream.url || targetUrl, referer, origin);

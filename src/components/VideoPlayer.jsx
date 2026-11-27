@@ -25,17 +25,24 @@ export default function VideoPlayer({
   onToggleAutoNext,
   initialTime = 0,
   onProgress,
+  onSourceError,
   loading,
   error,
 }) {
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
+  const onSourceErrorRef = useRef(onSourceError);
+  onSourceErrorRef.current = onSourceError;
+
   const [levels, setLevels] = useState([]);
   const [currentLevel, setCurrentLevel] = useState(-1);
   const [playerError, setPlayerError] = useState(null);
   const [currentTime, setCurrentTime] = useState(0);
-  const [activeSub, setActiveSub] = useState(
-    () => subtitles.findIndex((s) => s.isDefault)
+
+  // HTML5 <track> supports .vtt; skip raw .ass/.ssa tracks
+  const vttSubtitles = subtitles.filter((s) => !/\.(ass|ssa)(\?|$)/i.test(s.url));
+  const [activeSub, setActiveSub] = useState(() =>
+    vttSubtitles.findIndex((s) => s.isDefault)
   );
 
   const useEmbed = !source && Boolean(embed?.url);
@@ -44,7 +51,7 @@ export default function VideoPlayer({
     : "";
 
   useEffect(() => {
-    setActiveSub(subtitles.findIndex((s) => s.isDefault));
+    setActiveSub(vttSubtitles.findIndex((s) => s.isDefault));
   }, [subtitles]);
 
   useEffect(() => {
@@ -84,13 +91,14 @@ export default function VideoPlayer({
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            setPlayerError("Stream network error — try switching server or provider.");
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
-          } else {
-            setPlayerError("Playback failed on this source. Try another server or provider.");
+            return;
           }
+          if (onSourceErrorRef.current?.()) {
+            return;
+          }
+          setPlayerError("Stream failed on this server — try another server or provider below.");
         }
       });
 
@@ -106,7 +114,10 @@ export default function VideoPlayer({
       seekInitial();
       video.play().catch(() => {});
     };
-    const onErr = () => setPlayerError("Failed to load media stream. Try another server.");
+    const onErr = () => {
+      if (onSourceErrorRef.current?.()) return;
+      setPlayerError("Failed to load media stream — try another server or provider below.");
+    };
     video.addEventListener("loadedmetadata", onLoaded);
     video.addEventListener("error", onErr);
     return () => {
@@ -152,7 +163,7 @@ export default function VideoPlayer({
     for (let i = 0; i < tracks.length; i++) {
       tracks[i].mode = i === activeSub ? "showing" : "hidden";
     }
-  }, [activeSub, subtitles, proxiedUrl]);
+  }, [activeSub, vttSubtitles.length, proxiedUrl]);
 
   const showSkipIntro =
     intro && Number.isFinite(intro.start) && Number.isFinite(intro.end) &&
@@ -170,22 +181,19 @@ export default function VideoPlayer({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
+    <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/10 bg-black shadow-2xl">
       <div className="relative aspect-video w-full bg-zinc-950">
         {loading ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-zinc-300">
-            <Loader2 className="h-9 w-9 animate-spin text-rose-500" />
-            <p className="text-sm font-medium">Fetching stream sources...</p>
+          <div className="flex h-full flex-col items-center justify-center gap-2.5 text-zinc-300">
+            <Loader2 className="h-8 w-8 animate-spin text-rose-500" />
+            <p className="text-xs sm:text-sm font-medium">Fetching stream sources...</p>
           </div>
         ) : error || playerError ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <AlertCircle className="h-10 w-10 text-rose-500" />
-            <p className="max-w-md text-sm font-medium text-zinc-200">{error || playerError}</p>
-            {embed?.url && (
-              <p className="text-xs text-zinc-400">
-                Try switching to the Embed fallback or another provider below.
-              </p>
-            )}
+          <div className="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
+            <AlertCircle className="h-9 w-9 text-rose-500" />
+            <p className="max-w-md text-xs sm:text-sm font-medium text-zinc-200">
+              {error || playerError}
+            </p>
           </div>
         ) : useEmbed ? (
           <iframe
@@ -213,7 +221,7 @@ export default function VideoPlayer({
               }}
               className="h-full w-full bg-black"
             >
-              {subtitles.map((sub, i) => (
+              {vttSubtitles.map((sub, i) => (
                 <track
                   key={`${sub.url}-${i}`}
                   kind="subtitles"
@@ -231,7 +239,7 @@ export default function VideoPlayer({
                   const target = showSkipIntro ? intro.end : outro.end;
                   if (videoRef.current) videoRef.current.currentTime = target;
                 }}
-                className="absolute bottom-16 right-4 z-20 flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md transition hover:bg-rose-600"
+                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-rose-600"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 {showSkipIntro ? "Skip Intro" : "Skip Outro"}
@@ -240,30 +248,30 @@ export default function VideoPlayer({
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-zinc-400">
-            <MonitorPlay className="h-10 w-10 text-zinc-600" />
-            <p className="text-sm">Select an episode below to start streaming</p>
+            <MonitorPlay className="h-9 w-9 text-zinc-600" />
+            <p className="text-xs sm:text-sm">Select an episode below to start streaming</p>
           </div>
         )}
       </div>
 
-      {/* Player Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-surface px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-2">
+      {/* Compact Control Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-surface px-3 py-2 sm:px-4 text-xs">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             disabled={!hasPrev}
             onClick={onPrev}
-            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40 disabled:pointer-events-none"
+            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
           >
             <SkipBack className="h-3.5 w-3.5" /> Prev
           </button>
           <button
             disabled={!hasNext}
             onClick={onNext}
-            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40 disabled:pointer-events-none"
+            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
           >
             Next <SkipForward className="h-3.5 w-3.5" />
           </button>
-          <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-zinc-300 select-none">
+          <label className="ml-1.5 flex cursor-pointer items-center gap-1.5 text-zinc-300 select-none">
             <input
               type="checkbox"
               checked={autoNext}
@@ -274,32 +282,32 @@ export default function VideoPlayer({
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {levels.length > 0 && (
             <select
               value={currentLevel}
               onChange={(e) => handleQualityChange(Number(e.target.value))}
-              className="rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 outline-none"
+              className="rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-200 outline-none"
             >
-              <option value={-1}>Quality: Auto</option>
+              <option value={-1}>Auto</option>
               {levels.map((lvl, i) => (
                 <option key={i} value={i}>
-                  {lvl.height ? `${lvl.height}p` : `Level ${i + 1}`}
+                  {lvl.height ? `${lvl.height}p` : `L${i + 1}`}
                 </option>
               ))}
             </select>
           )}
 
-          {subtitles.length > 0 && (
+          {vttSubtitles.length > 0 && (
             <div className="flex items-center gap-1">
               <Captions className="h-3.5 w-3.5 text-zinc-400" />
               <select
                 value={activeSub}
                 onChange={(e) => setActiveSub(Number(e.target.value))}
-                className="rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 outline-none"
+                className="max-w-[110px] rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-200 outline-none"
               >
-                <option value={-1}>Subtitles: Off</option>
-                {subtitles.map((s, i) => (
+                <option value={-1}>Subs: Off</option>
+                {vttSubtitles.map((s, i) => (
                   <option key={i} value={i}>
                     {s.label}
                   </option>

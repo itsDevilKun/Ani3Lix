@@ -33,7 +33,7 @@ export default function App() {
     <div className="min-h-screen bg-obsidian text-zinc-100 flex flex-col">
       <Navbar route={loc.path} navigate={navigate} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
         {watchMatch ? (
           <WatchPage
             key={watchMatch[1]}
@@ -50,7 +50,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-white/10 py-6 text-center text-xs text-zinc-500">
+      <footer className="hidden md:block border-t border-white/10 py-6 text-center text-xs text-zinc-500">
         Ani3Lix • Powered by{" "}
         <span className="text-zinc-300 font-medium">Anivexa-API</span> &{" "}
         <span className="text-zinc-300 font-medium">AniList</span>

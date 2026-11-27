@@ -24,73 +24,70 @@ export default function HeroSpotlight({ items = [], onWatch }) {
   const bg = anime.bannerImage || anime.coverImage?.extraLarge;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-zinc-950">
-      <div className="relative h-[380px] sm:h-[440px] lg:h-[480px] w-full">
+    <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-white/10 bg-zinc-950">
+      <div className="relative h-[260px] sm:h-[400px] lg:h-[460px] w-full">
         <img
           src={bg}
           alt={title}
           className="h-full w-full object-cover object-center transition-all duration-700"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-obsidian via-obsidian/80 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-transparent to-obsidian/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/30 to-transparent" />
 
-        <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-10 lg:p-12 max-w-3xl">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
+        <div className="absolute inset-0 flex flex-col justify-end p-4 sm:p-10 lg:p-12 max-w-3xl">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-semibold">
             <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-white uppercase tracking-wider">
               #{index + 1} Trending
             </span>
             {anime.format && (
-              <span className="flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-zinc-200 backdrop-blur-md">
+              <span className="flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-zinc-200 backdrop-blur-md">
                 <Tv className="h-3 w-3" /> {anime.format}
               </span>
             )}
             {anime.averageScore && (
-              <span className="flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-amber-300 backdrop-blur-md">
+              <span className="flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-amber-300 backdrop-blur-md">
                 <Star className="h-3 w-3 fill-amber-300" /> {anime.averageScore}%
               </span>
             )}
-            {anime.seasonYear && (
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-zinc-300 backdrop-blur-md">
-                {anime.seasonYear}
-              </span>
-            )}
           </div>
 
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white line-clamp-2">
+          <h1 className="text-xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white line-clamp-2">
             {title}
           </h1>
 
-          {anime.genres?.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {anime.genres.slice(0, 4).map((g) => (
-                <span
-                  key={g}
-                  className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300"
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <p className="mt-3 line-clamp-2 sm:line-clamp-3 text-sm text-zinc-300 max-w-2xl">
+          <p className="mt-1.5 hidden sm:line-clamp-2 text-sm text-zinc-300 max-w-2xl">
             {stripHtml(anime.description)}
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-3 sm:mt-5 flex items-center justify-between gap-3">
             <button
               onClick={() => onWatch(anime.id)}
-              className="flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-rose-950/50 transition hover:bg-rose-500 active:scale-[0.98]"
+              className="flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-rose-950/50 transition hover:bg-rose-500 active:scale-[0.98]"
             >
-              <Play className="h-4 w-4 fill-white" />
+              <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-white" />
               Watch Now
             </button>
+
+            {featured.length > 1 && (
+              <div className="flex sm:hidden items-center gap-1.5">
+                {featured.map((_, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setIndex(idx)}
+                    aria-label={`Slide ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === index ? "w-5 bg-rose-500" : "w-1.5 bg-white/30"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Carousel controls */}
+        {/* Desktop Carousel controls */}
         {featured.length > 1 && (
-          <div className="absolute bottom-5 right-6 flex items-center gap-2">
+          <div className="hidden sm:flex absolute bottom-5 right-6 items-center gap-2">
             <button
               onClick={() => setIndex((prev) => (prev - 1 + featured.length) % featured.length)}
               aria-label="Previous spotlight"
@@ -98,7 +95,7 @@ export default function HeroSpotlight({ items = [], onWatch }) {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <div className="hidden sm:flex items-center gap-1.5 px-1">
+            <div className="flex items-center gap-1.5 px-1">
               {featured.map((_, idx) => (
                 <button
                   key={idx}

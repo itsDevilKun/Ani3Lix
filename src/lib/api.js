@@ -1,12 +1,12 @@
 export const PROVIDER_META = {
-  anizone: { label: "AniZone", badge: "HLS + Subs" },
-  anihq: { label: "AniHQ", badge: "Sub / Dub" },
   reanime: { label: "Reanime", badge: "Multi-Server" },
-  anikoto: { label: "AniKoto", badge: "Broad" },
+  anihq: { label: "AniHQ", badge: "Sub / Dub" },
   pahenime: { label: "Pahenime", badge: "Verified" },
+  anizone: { label: "AniZone", badge: "HLS + Subs" },
   aniwaves: { label: "AniWaves", badge: "HLS / MP4" },
-  animenosub: { label: "AnimeNoSub", badge: "Sub / Dub" },
+  anikoto: { label: "AniKoto", badge: "Broad" },
   animegg: { label: "AnimeGG", badge: "Fast" },
+  animenosub: { label: "AnimeNoSub", badge: "Sub / Dub" },
   kaa: { label: "KickassAnime", badge: "Multi" },
   animedunya: { label: "AnimeDunya", badge: "HLS + Subs" },
   animeonsen: { label: "AnimeOnsen", badge: "Sub + Subs" },
@@ -113,8 +113,26 @@ export function normalizeWatchPayload(payload, provider) {
   const embeds = [];
   const subtitles = [];
 
-  const topHeaders = payload?.headers || {};
-  const topKey = payload?.playlistKey || "";
+  const topHeaders = {
+    ...(payload?.headers || {}),
+    ...(payload?.referer ? { Referer: payload.referer } : {}),
+    ...(payload?.origin ? { Origin: payload.origin } : {}),
+  };
+  const topKey = payload?.playlistKey || payload?.playlist_key || payload?.key || "";
+
+  const pushSubtitles = (rawList) => {
+    if (!Array.isArray(rawList)) return;
+    rawList.forEach((sub, idx) => {
+      const url = sub?.url || sub?.file || sub?.src;
+      if (!url) return;
+      subtitles.push({
+        url,
+        label: sub.lang || sub.label || sub.language || `Subtitle ${idx + 1}`,
+        lang: (sub.lang || sub.label || sub.language || "en").slice(0, 2).toLowerCase(),
+        isDefault: Boolean(sub.default) || /eng/i.test(sub.lang || sub.label || sub.language || ""),
+      });
+    });
+  };
 
   const pushSource = (item, fallbackLabel) => {
     if (!item) return;
@@ -129,6 +147,8 @@ export function normalizeWatchPayload(payload, provider) {
       return;
     }
 
+    pushSubtitles(item.subtitles || item.tracks);
+
     const url =
       item.url ||
       item.file ||
@@ -140,29 +160,41 @@ export function normalizeWatchPayload(payload, provider) {
       null;
 
     const embedUrl = item.embed || item.embedUrl || item.embed_url || null;
-    const headers = { ...topHeaders, ...(item.headers || {}) };
-    const playlistKey = item.playlistKey || topKey || "";
+    const headers = {
+      ...topHeaders,
+      ...(item.headers || {}),
+      ...(item.referer ? { Referer: item.referer } : {}),
+      ...(item.origin ? { Origin: item.origin } : {}),
+    };
+    const playlistKey = item.playlistKey || item.playlist_key || item.key || topKey || "";
 
     if (url && typeof url === "string") {
-      const isM3U8 =
-        Boolean(item.isM3U8) ||
-        item.type === "hls" ||
-        /\.m3u8(\?|$)/i.test(url) ||
-        Boolean(playlistKey);
+      if (item.type === "embed") {
+        embeds.push({
+          label: item.server || item.name || item.quality || fallbackLabel || "Embed Player",
+          url,
+        });
+      } else {
+        const isM3U8 =
+          Boolean(item.isM3U8) ||
+          item.type === "hls" ||
+          /\.m3u8(\?|$)/i.test(url) ||
+          Boolean(playlistKey);
 
-      playableSources.push({
-        label: item.quality || item.label || item.server || item.name || fallbackLabel || "Auto",
-        url,
-        isM3U8,
-        isDash: item.type === "dash" || /\.mpd(\?|$)/i.test(url),
-        headers,
-        playlistKey,
-      });
+        playableSources.push({
+          label: item.server || item.quality || item.label || item.name || fallbackLabel || "Auto",
+          url,
+          isM3U8,
+          isDash: item.type === "dash" || /\.mpd(\?|$)/i.test(url),
+          headers,
+          playlistKey,
+        });
+      }
     }
 
     if (embedUrl && typeof embedUrl === "string") {
       embeds.push({
-        label: item.server || item.name || item.quality || fallbackLabel || "Embed Player",
+        label: `${item.server || item.name || fallbackLabel || "Server"} Embed`,
         url: embedUrl,
       });
     }
@@ -186,19 +218,7 @@ export function normalizeWatchPayload(payload, provider) {
     });
   }
 
-  const rawSubs = payload?.subtitles || payload?.tracks || [];
-  if (Array.isArray(rawSubs)) {
-    rawSubs.forEach((sub, idx) => {
-      const url = sub?.url || sub?.file || sub?.src;
-      if (!url) return;
-      subtitles.push({
-        url,
-        label: sub.lang || sub.label || sub.language || `Subtitle ${idx + 1}`,
-        lang: (sub.lang || sub.label || "en").slice(0, 2).toLowerCase(),
-        isDefault: Boolean(sub.default) || /eng/i.test(sub.lang || sub.label || ""),
-      });
-    });
-  }
+  pushSubtitles(payload?.subtitles || payload?.tracks);
 
   // Deduplicate by URL
   const seenUrls = new Set();

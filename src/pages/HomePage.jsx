@@ -5,28 +5,35 @@ import { getHistory } from "../lib/storage";
 import HeroSpotlight from "../components/HeroSpotlight";
 import AnimeCard from "../components/AnimeCard";
 
-function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll }) {
+function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, renderSubtitle }) {
   if (!items.length) return null;
   return (
-    <section className="space-y-4">
+    <section className="space-y-3 sm:space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-white">
-          <Icon className="h-5 w-5 text-rose-500" />
+        <h2 className="flex items-center gap-2 text-base sm:text-xl font-bold tracking-tight text-white">
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5 text-rose-500" />
           {title}
         </h2>
         {onViewAll && (
           <button
             onClick={onViewAll}
-            className="flex items-center gap-1 text-xs font-semibold text-zinc-400 transition hover:text-rose-400"
+            className="flex items-center gap-0.5 text-xs font-semibold text-zinc-400 transition hover:text-rose-400"
           >
             View All <ChevronRight className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+      {/* Horizontal snap-scroll on mobile, grid on sm+ */}
+      <div className="flex gap-3 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
         {items.slice(0, 12).map((anime) => (
-          <AnimeCard key={anime.id} anime={anime} onClick={() => onSelect(anime.id)} />
+          <div key={anime.id} className="w-[136px] shrink-0 snap-start sm:w-auto">
+            <AnimeCard
+              anime={anime}
+              subtitle={renderSubtitle ? renderSubtitle(anime) : undefined}
+              onClick={() => onSelect(anime)}
+            />
+          </div>
         ))}
       </div>
     </section>
@@ -49,11 +56,11 @@ export default function HomePage({ navigate }) {
 
   if (loading) {
     return (
-      <div className="space-y-10">
-        <div className="h-[380px] sm:h-[440px] w-full animate-pulse rounded-3xl bg-zinc-900" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="space-y-2">
+      <div className="space-y-8">
+        <div className="h-[260px] sm:h-[400px] w-full animate-pulse rounded-2xl sm:rounded-3xl bg-zinc-900" />
+        <div className="flex gap-3 overflow-hidden sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="w-[136px] shrink-0 sm:w-auto space-y-2">
               <div className="aspect-[2/3] w-full animate-pulse rounded-xl bg-zinc-900" />
               <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-900" />
             </div>
@@ -78,47 +85,31 @@ export default function HomePage({ navigate }) {
     : "This Season";
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-8 sm:space-y-12">
       <HeroSpotlight items={data?.trending || []} onWatch={(id) => navigate(`/watch/${id}`)} />
 
       {history.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-white">
-              <Clock className="h-5 w-5 text-rose-500" />
-              Continue Watching
-            </h2>
-            <button
-              onClick={() => navigate("/mylist")}
-              className="flex items-center gap-1 text-xs font-semibold text-zinc-400 transition hover:text-rose-400"
-            >
-              History <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {history.slice(0, 6).map((item) => (
-              <AnimeCard
-                key={item.id}
-                anime={item}
-                subtitle={`Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`}
-                onClick={() =>
-                  navigate(
-                    `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
-                      item.audio || "sub"
-                    }`
-                  )
-                }
-              />
-            ))}
-          </div>
-        </section>
+        <SectionRow
+          title="Continue Watching"
+          icon={Clock}
+          items={history.slice(0, 8)}
+          renderSubtitle={(item) => `Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`}
+          onSelect={(item) =>
+            navigate(
+              `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
+                item.audio || "sub"
+              }`
+            )
+          }
+          onViewAll={() => navigate("/mylist")}
+        />
       )}
 
       <SectionRow
         title="Trending Now"
         icon={Flame}
         items={data?.trending}
-        onSelect={(id) => navigate(`/watch/${id}`)}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=TRENDING_DESC")}
       />
 
@@ -126,7 +117,7 @@ export default function HomePage({ navigate }) {
         title={`Popular in ${seasonLabel}`}
         icon={Calendar}
         items={data?.seasonal}
-        onSelect={(id) => navigate(`/watch/${id}`)}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=POPULARITY_DESC")}
       />
 
@@ -134,7 +125,7 @@ export default function HomePage({ navigate }) {
         title="All-Time Popular"
         icon={Sparkles}
         items={data?.popular}
-        onSelect={(id) => navigate(`/watch/${id}`)}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=POPULARITY_DESC")}
       />
 
@@ -142,7 +133,7 @@ export default function HomePage({ navigate }) {
         title="Top Rated"
         icon={Trophy}
         items={data?.topRated}
-        onSelect={(id) => navigate(`/watch/${id}`)}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=SCORE_DESC")}
       />
     </div>

@@ -16,7 +16,7 @@ export default function MyListPage({ navigate }) {
             onClick={() => setTab("watchlist")}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === "watchlist"
-                ? "bg-rose-600 text-white"
+                ? "bg-violet-600 text-white"
                 : "bg-white/5 text-zinc-400 hover:text-white"
             }`}
           >
@@ -27,7 +27,7 @@ export default function MyListPage({ navigate }) {
             onClick={() => setTab("history")}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
               tab === "history"
-                ? "bg-rose-600 text-white"
+                ? "bg-violet-600 text-white"
                 : "bg-white/5 text-zinc-400 hover:text-white"
             }`}
           >
@@ -42,7 +42,7 @@ export default function MyListPage({ navigate }) {
               clearHistory();
               setHistory([]);
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-rose-600/20 hover:text-rose-300"
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-violet-600/20 hover:text-violet-300"
           >
             <Trash2 className="h-3.5 w-3.5" /> Clear History
           </button>
@@ -90,7 +90,7 @@ export default function MyListPage({ navigate }) {
                   setHistory(removeHistoryItem(item.id));
                 }}
                 title="Remove from history"
-                className="absolute right-2 top-2 z-10 rounded-full bg-black/75 p-1.5 text-zinc-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-600 hover:text-white"
+                className="absolute right-2 top-2 z-10 rounded-full bg-black/75 p-1.5 text-zinc-300 opacity-0 transition group-hover:opacity-100 hover:bg-violet-600 hover:text-white"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

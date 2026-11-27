@@ -4,13 +4,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: "#09090b",
-        surface: "#111115",
-        card: "#16161c",
+        obsidian: "#0a0b0f",
+        surface: "#12141c",
+        card: "#171a24",
         accent: {
-          DEFAULT: "#e11d48",
-          hover: "#f43f5e",
-          soft: "rgba(225, 29, 72, 0.14)",
+          DEFAULT: "#7c3aed",
+          hover: "#8b5cf6",
+          soft: "rgba(124, 58, 237, 0.16)",
         },
       },
       fontFamily: {

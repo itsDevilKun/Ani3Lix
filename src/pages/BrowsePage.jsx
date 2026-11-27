@@ -108,7 +108,7 @@ export default function BrowsePage({ queryParams, navigate }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Filter by title (e.g. Jujutsu Kaisen, Frieren, One Piece)..."
-              className="w-full rounded-xl border border-white/10 bg-obsidian py-2.5 pl-10 pr-4 text-sm text-white placeholder-zinc-500 outline-none focus:border-rose-500/60"
+              className="w-full rounded-xl border border-white/10 bg-obsidian py-2.5 pl-10 pr-4 text-sm text-white placeholder-zinc-500 outline-none focus:border-violet-500/60"
             />
           </div>
 
@@ -157,7 +157,7 @@ export default function BrowsePage({ queryParams, navigate }) {
             onClick={() => setGenre("")}
             className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
               genre === ""
-                ? "bg-rose-600 text-white"
+                ? "bg-violet-600 text-white"
                 : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
             }`}
           >
@@ -169,7 +169,7 @@ export default function BrowsePage({ queryParams, navigate }) {
               onClick={() => setGenre(genre === g ? "" : g)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                 genre === g
-                  ? "bg-rose-600 text-white"
+                  ? "bg-violet-600 text-white"
                   : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
               }`}
             >

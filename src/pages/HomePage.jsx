@@ -11,13 +11,13 @@ function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, render
     <section className="space-y-3 sm:space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-base sm:text-xl font-bold tracking-tight text-white">
-          <Icon className="h-4 w-4 sm:h-5 sm:w-5 text-rose-500" />
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5 text-violet-500" />
           {title}
         </h2>
         {onViewAll && (
           <button
             onClick={onViewAll}
-            className="flex items-center gap-0.5 text-xs font-semibold text-zinc-400 transition hover:text-rose-400"
+            className="flex items-center gap-0.5 text-xs font-semibold text-zinc-400 transition hover:text-violet-400"
           >
             View All <ChevronRight className="h-4 w-4" />
           </button>
@@ -72,8 +72,8 @@ export default function HomePage({ navigate }) {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-950/10 p-10 text-center">
-        <AlertTriangle className="h-10 w-10 text-rose-500 mb-3" />
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-violet-500/20 bg-violet-950/10 p-10 text-center">
+        <AlertTriangle className="h-10 w-10 text-violet-500 mb-3" />
         <h2 className="text-lg font-bold text-white">Failed to load AniList catalog</h2>
         <p className="mt-1 text-sm text-zinc-400">{error}</p>
       </div>

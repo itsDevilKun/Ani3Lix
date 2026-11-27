@@ -185,12 +185,12 @@ export default function VideoPlayer({
       <div className="relative aspect-video w-full bg-zinc-950">
         {loading ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 text-zinc-300">
-            <Loader2 className="h-8 w-8 animate-spin text-rose-500" />
+            <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
             <p className="text-xs sm:text-sm font-medium">Fetching stream sources...</p>
           </div>
         ) : error || playerError ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
-            <AlertCircle className="h-9 w-9 text-rose-500" />
+            <AlertCircle className="h-9 w-9 text-violet-500" />
             <p className="max-w-md text-xs sm:text-sm font-medium text-zinc-200">
               {error || playerError}
             </p>
@@ -239,7 +239,7 @@ export default function VideoPlayer({
                   const target = showSkipIntro ? intro.end : outro.end;
                   if (videoRef.current) videoRef.current.currentTime = target;
                 }}
-                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-rose-600"
+                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-violet-600"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 {showSkipIntro ? "Skip Intro" : "Skip Outro"}
@@ -276,7 +276,7 @@ export default function VideoPlayer({
               type="checkbox"
               checked={autoNext}
               onChange={(e) => onToggleAutoNext(e.target.checked)}
-              className="accent-rose-600 rounded"
+              className="accent-violet-600 rounded"
             />
             Auto-Next
           </label>

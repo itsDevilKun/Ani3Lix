@@ -294,7 +294,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                   {anime ? pickTitle(anime.title) : `AniList #${animeId}`}
                 </h1>
                 {selectedEp && (
-                  <p className="truncate text-xs font-medium text-rose-400">
+                  <p className="truncate text-xs font-medium text-violet-400">
                     Episode {selectedEp.number}
                     {selectedEp.title ? ` — ${selectedEp.title}` : ""}
                   </p>
@@ -312,7 +312,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                         onClick={() => setAudio(mode)}
                         className={`rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition ${
                           audio === mode
-                            ? "bg-rose-600 text-white"
+                            ? "bg-violet-600 text-white"
                             : "text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
                         }`}
                       >
@@ -328,7 +328,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
                 <span className="flex items-center gap-1.5">
-                  <Layers className="h-3.5 w-3.5 text-rose-500" />
+                  <Layers className="h-3.5 w-3.5 text-violet-500" />
                   Providers ({providerKeys.length})
                 </span>
                 {epLoading && (
@@ -339,7 +339,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
               </div>
 
               {epError ? (
-                <div className="flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-950/20 p-2.5 text-xs text-rose-300">
+                <div className="flex items-center justify-between rounded-xl border border-violet-500/30 bg-violet-950/20 p-2.5 text-xs text-violet-300">
                   <span className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     {epError}
@@ -366,7 +366,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                         onClick={() => setSelectedProvider(key)}
                         className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                           active
-                            ? "border-rose-500 bg-rose-600/20 text-white"
+                            ? "border-violet-500 bg-violet-600/20 text-white"
                             : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
                         }`}
                       >
@@ -383,7 +383,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             {watchData && (watchData.playableSources.length > 0 || watchData.embeds.length > 0) && (
               <div className="space-y-1.5 border-t border-white/10 pt-2.5">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
-                  <Server className="h-3.5 w-3.5 text-rose-500" />
+                  <Server className="h-3.5 w-3.5 text-violet-500" />
                   Servers
                 </span>
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
@@ -396,7 +396,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                       }}
                       className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                         useEmbedIdx === -1 && sourceIdx === i
-                          ? "border-rose-500 bg-rose-600 text-white"
+                          ? "border-violet-500 bg-violet-600 text-white"
                           : "border-white/10 bg-obsidian text-zinc-300 hover:bg-white/10"
                       }`}
                     >
@@ -409,7 +409,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                       onClick={() => setUseEmbedIdx(i)}
                       className={`flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                         useEmbedIdx === i
-                          ? "border-rose-500 bg-rose-600 text-white"
+                          ? "border-violet-500 bg-violet-600 text-white"
                           : "border-white/10 bg-obsidian text-zinc-300 hover:bg-white/10"
                       }`}
                     >
@@ -437,7 +437,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 setEpPage(0);
               }}
               placeholder="Jump to ep..."
-              className="w-24 sm:w-28 rounded-lg border border-white/10 bg-obsidian px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-rose-500/60"
+              className="w-24 sm:w-28 rounded-lg border border-white/10 bg-obsidian px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500/60"
             />
           </div>
 
@@ -452,7 +452,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     onClick={() => setEpPage(idx)}
                     className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold ${
                       epPage === idx
-                        ? "bg-rose-600 text-white"
+                        ? "bg-violet-600 text-white"
                         : "bg-white/5 text-zinc-400 hover:text-white"
                     }`}
                   >
@@ -483,7 +483,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                       title={ep.title || `Episode ${ep.number}`}
                       className={`flex items-center justify-center rounded-lg border py-2 text-xs font-bold transition ${
                         active
-                          ? "border-rose-500 bg-rose-600 text-white shadow-md shadow-rose-950/50"
+                          ? "border-violet-500 bg-violet-600 text-white shadow-md shadow-violet-950/50"
                           : "border-white/10 bg-obsidian text-zinc-300 hover:border-white/25 hover:bg-white/5"
                       }`}
                     >
@@ -600,7 +600,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     <button
                       key={g}
                       onClick={() => navigate(`/browse?genre=${encodeURIComponent(g)}`)}
-                      className="rounded-md border border-white/10 bg-obsidian px-2.5 py-1 text-[11px] sm:text-xs text-zinc-300 hover:border-rose-500/50 hover:text-white"
+                      className="rounded-md border border-white/10 bg-obsidian px-2.5 py-1 text-[11px] sm:text-xs text-zinc-300 hover:border-violet-500/50 hover:text-white"
                     >
                       {g}
                     </button>

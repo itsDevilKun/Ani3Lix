@@ -60,11 +60,24 @@ export async function fetchMappings(id) {
   return res.json();
 }
 
-export async function fetchEpisodes(id, providers = []) {
-  const path =
+export const FAST_PROVIDERS = ["reanime", "anihq", "pahenime", "anizone"];
+export const REST_PROVIDERS = [
+  "aniwaves",
+  "anikoto",
+  "animegg",
+  "animenosub",
+  "kaa",
+  "animedunya",
+  "animeonsen",
+  "anipm",
+];
+
+export async function fetchEpisodes(id, providers = [], includeMap = true) {
+  const base =
     providers.length > 0
       ? `/api/anivexa/episodes/${providers.join("/")}/${id}`
       : `/api/anivexa/episodes/${id}`;
+  const path = includeMap ? base : `${base}?map=false`;
   const res = await fetch(path);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

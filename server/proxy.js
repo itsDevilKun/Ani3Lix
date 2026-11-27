@@ -4,7 +4,12 @@ import { Readable } from "node:stream";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import anivexaWorker from "../backend/index.js";
+
+// Enable in-memory + disk caching in Anivexa-API by default unless explicitly disabled
+if (!process.env.CACHE_ENABLED) {
+  process.env.CACHE_ENABLED = "true";
+}
+const { default: anivexaWorker } = await import("../backend/index.js");
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dir, "..");

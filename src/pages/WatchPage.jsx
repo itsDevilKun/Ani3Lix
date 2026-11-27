@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import {
   PROVIDER_META,
+  FAST_PROVIDERS,
+  REST_PROVIDERS,
   fetchAnimeDetail,
   fetchEpisodes,
   fetchWatchSources,
@@ -92,36 +94,48 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       })
       .catch(() => {});
 
-    fetchEpisodes(animeId)
+    const reqProvider = queryParams.get("provider");
+    const fastBatch =
+      reqProvider && PROVIDER_META[reqProvider] && !FAST_PROVIDERS.includes(reqProvider)
+        ? [reqProvider, ...FAST_PROVIDERS]
+        : FAST_PROVIDERS;
+    const restBatch = REST_PROVIDERS.filter((p) => !fastBatch.includes(p));
+
+    const applySelectionIfNeeded = (map) => {
+      const availableKeys = Object.keys(map);
+      if (availableKeys.length === 0) return;
+
+      setSelectedProvider((prev) => {
+        if (prev && map[prev]) return prev;
+        const initialProvider =
+          reqProvider && map[reqProvider] ? reqProvider : availableKeys[0];
+        const pData = map[initialProvider];
+        const reqAudio = queryParams.get("audio") === "dub" ? "dub" : "sub";
+        const initialAudio =
+          pData[reqAudio]?.length > 0
+            ? reqAudio
+            : pData.sub?.length > 0
+            ? "sub"
+            : "dub";
+        setAudio(initialAudio);
+
+        const list = pData[initialAudio] || [];
+        const reqEpNum = Number(queryParams.get("ep")) || savedHistory?.episodeNumber || 1;
+        const match =
+          list.find((e) => Number(e.number) === reqEpNum) || list[0] || null;
+        setSelectedEp(match);
+        return initialProvider;
+      });
+    };
+
+    // Stage 1: Fast providers first so playback begins immediately
+    fetchEpisodes(animeId, fastBatch, true)
       .then((res) => {
         if (cancelled) return;
         setMappings(res.mappings || null);
-        const map = extractProvidersMap(res);
-        setProvidersMap(map);
-
-        const availableKeys = Object.keys(map);
-        if (availableKeys.length > 0) {
-          const reqProvider = queryParams.get("provider");
-          const initialProvider =
-            reqProvider && map[reqProvider] ? reqProvider : availableKeys[0];
-          setSelectedProvider(initialProvider);
-
-          const pData = map[initialProvider];
-          const reqAudio = queryParams.get("audio") === "dub" ? "dub" : "sub";
-          const initialAudio =
-            pData[reqAudio]?.length > 0
-              ? reqAudio
-              : pData.sub?.length > 0
-              ? "sub"
-              : "dub";
-          setAudio(initialAudio);
-
-          const list = pData[initialAudio] || [];
-          const reqEpNum = Number(queryParams.get("ep")) || savedHistory?.episodeNumber || 1;
-          const match =
-            list.find((e) => Number(e.number) === reqEpNum) || list[0] || null;
-          setSelectedEp(match);
-        }
+        const fastMap = extractProvidersMap(res);
+        setProvidersMap(fastMap);
+        applySelectionIfNeeded(fastMap);
       })
       .catch((err) => {
         if (!cancelled) setEpError(err.message);
@@ -129,6 +143,23 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       .finally(() => {
         if (!cancelled) setEpLoading(false);
       });
+
+    // Stage 2: Load remaining providers in background without blocking playback
+    if (restBatch.length > 0) {
+      fetchEpisodes(animeId, restBatch, false)
+        .then((res) => {
+          if (cancelled) return;
+          const restMap = extractProvidersMap(res);
+          if (Object.keys(restMap).length > 0) {
+            setProvidersMap((prev) => {
+              const merged = { ...prev, ...restMap };
+              applySelectionIfNeeded(merged);
+              return merged;
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       cancelled = true;

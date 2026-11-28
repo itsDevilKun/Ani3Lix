@@ -30,10 +30,17 @@ export default function App() {
   const watchMatch = loc.path.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
 
   return (
-    <div className="min-h-screen bg-obsidian text-zinc-100 flex flex-col">
+    <div className="relative min-h-screen bg-obsidian text-zinc-100 flex flex-col overflow-x-hidden">
+      {/* Ambient backdrop glow for site-wide frosted glass refraction */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-violet-700/20 blur-[120px]" />
+        <div className="absolute right-[-10%] top-[22%] h-[380px] w-[380px] rounded-full bg-indigo-600/15 blur-[130px]" />
+        <div className="absolute bottom-[-10%] left-[20%] h-[360px] w-[360px] rounded-full bg-amber-500/10 blur-[130px]" />
+      </div>
+
       <Navbar route={loc.path} navigate={navigate} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
         {watchMatch ? (
           <WatchPage
             key={watchMatch[1]}
@@ -50,7 +57,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="hidden md:block border-t border-white/10 py-6 text-center text-xs text-zinc-500">
+      <footer className="relative z-10 hidden md:block border-t border-white/10 py-6 text-center text-xs text-zinc-500">
         Ani3Lix • Powered by{" "}
         <span className="text-zinc-300 font-medium">Anivexa-API</span> &{" "}
         <span className="text-zinc-300 font-medium">AniList</span>

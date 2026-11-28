@@ -99,7 +99,7 @@ export default function BrowsePage({ queryParams, navigate }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-surface p-5">
+      <div className="flex flex-col gap-4 rounded-2xl glass-panel p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -155,10 +155,10 @@ export default function BrowsePage({ queryParams, navigate }) {
           <SlidersHorizontal className="h-4 w-4 shrink-0 text-zinc-400" />
           <button
             onClick={() => setGenre("")}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+            className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium transition ${
               genre === ""
-                ? "bg-violet-600 text-white"
-                : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
             }`}
           >
             All Genres
@@ -167,10 +167,10 @@ export default function BrowsePage({ queryParams, navigate }) {
             <button
               key={g}
               onClick={() => setGenre(genre === g ? "" : g)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+              className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium transition ${
                 genre === g
-                  ? "bg-violet-600 text-white"
-                  : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  ? "glass-pill-active text-white"
+                  : "glass-pill text-zinc-300 hover:text-white"
               }`}
             >
               {g}

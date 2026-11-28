@@ -55,22 +55,22 @@ export default function Navbar({ route, navigate }) {
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-obsidian/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-white/10 glass-bar">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-16 sm:px-6">
           <div className="flex items-center gap-6">
             <button
               onClick={() => navigate("/")}
               className="flex items-center gap-2 text-left group shrink-0"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-lg shadow-violet-950/60 transition-transform group-hover:scale-105">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl glass-pill-active transition-transform group-hover:scale-105">
                 <Play className="h-3.5 w-3.5 fill-white text-white ml-0.5" />
               </div>
               <span className="text-base sm:text-lg font-extrabold tracking-tight text-white">
-                Ani3<span className="text-violet-400">Lix</span>
+                Ani3<span className="text-violet-300">Lix</span>
               </span>
             </button>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-1.5">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = route === item.path;
@@ -78,10 +78,10 @@ export default function Navbar({ route, navigate }) {
                   <button
                     key={item.path}
                     onClick={() => navigate(item.path)}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
                       active
-                        ? "bg-violet-500/15 text-violet-300"
-                        : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
+                        ? "glass-pill-active text-white"
+                        : "text-zinc-300 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -94,14 +94,14 @@ export default function Navbar({ route, navigate }) {
 
           <div className="flex items-center gap-2 flex-1 justify-end max-w-sm" ref={boxRef}>
             <form onSubmit={handleSubmit} className="relative w-full">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-300" />
               <input
                 type="text"
                 value={query}
                 onFocus={() => results.length > 0 && setOpenDropdown(true)}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search anime..."
-                className="w-full rounded-full border border-white/10 bg-surface/90 py-1.5 sm:py-2 pl-9 pr-8 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-violet-500/70 focus:bg-surface"
+                className="w-full rounded-full glass-pill py-1.5 sm:py-2 pl-9 pr-8 text-sm text-white placeholder-zinc-400 outline-none transition focus:border-violet-400/70"
               />
               {query && (
                 <button
@@ -111,20 +111,20 @@ export default function Navbar({ route, navigate }) {
                     setResults([]);
                     setOpenDropdown(false);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
 
               {openDropdown && (
-                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-2xl shadow-black/95">
+                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl glass-panel">
                   {searching ? (
-                    <div className="p-4 text-center text-xs text-zinc-400">Searching...</div>
+                    <div className="p-4 text-center text-xs text-zinc-300">Searching...</div>
                   ) : results.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-zinc-400">No results found</div>
+                    <div className="p-4 text-center text-xs text-zinc-300">No results found</div>
                   ) : (
-                    <div className="divide-y divide-white/5 max-h-[70vh] overflow-y-auto">
+                    <div className="divide-y divide-white/10 max-h-[70vh] overflow-y-auto">
                       {results.map((anime) => (
                         <button
                           key={anime.id}
@@ -134,7 +134,7 @@ export default function Navbar({ route, navigate }) {
                             setQuery("");
                             navigate(`/watch/${anime.id}`);
                           }}
-                          className="flex w-full items-center gap-3 p-2.5 text-left transition hover:bg-white/5"
+                          className="flex w-full items-center gap-3 p-2.5 text-left transition hover:bg-white/10"
                         >
                           <img
                             src={anime.coverImage?.large}
@@ -145,13 +145,13 @@ export default function Navbar({ route, navigate }) {
                             <p className="truncate text-sm font-medium text-white">
                               {pickTitle(anime.title)}
                             </p>
-                            <p className="text-xs text-zinc-400">
+                            <p className="text-xs text-zinc-300">
                               {anime.format || "TV"} • {anime.seasonYear || "—"}
                               {anime.episodes ? ` • ${anime.episodes} eps` : ""}
                             </p>
                           </div>
                           {anime.averageScore && (
-                            <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-xs font-semibold text-violet-300">
+                            <span className="rounded-full glass-pill px-2 py-0.5 text-xs font-semibold text-violet-200">
                               {anime.averageScore}%
                             </span>
                           )}
@@ -159,7 +159,7 @@ export default function Navbar({ route, navigate }) {
                       ))}
                       <button
                         type="submit"
-                        className="block w-full bg-white/[0.03] py-2.5 text-center text-xs font-semibold text-violet-400 hover:bg-white/10"
+                        className="block w-full bg-white/[0.06] py-2.5 text-center text-xs font-semibold text-violet-300 hover:bg-white/15"
                       >
                         View all results for "{query}"
                       </button>
@@ -172,8 +172,8 @@ export default function Navbar({ route, navigate }) {
         </div>
       </header>
 
-      {/* Fixed Mobile Bottom Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 flex md:hidden border-t border-white/10 bg-obsidian/95 backdrop-blur-xl px-2 py-1.5 justify-around">
+      {/* Floating Frosted Glass Mobile Dock */}
+      <nav className="fixed bottom-3 left-4 right-4 z-50 flex md:hidden items-center justify-around rounded-full glass-panel px-2 py-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = route === item.path;
@@ -181,11 +181,11 @@ export default function Navbar({ route, navigate }) {
             <button
               key={item.path}
               onClick={() => navigate(item.path)}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-4 py-1 text-[11px] font-semibold transition ${
-                active ? "text-violet-400" : "text-zinc-400"
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-semibold transition ${
+                active ? "glass-pill-active text-white" : "text-zinc-300"
               }`}
             >
-              <Icon className={`h-5 w-5 ${active ? "stroke-[2.25]" : ""}`} />
+              <Icon className="h-4 w-4" />
               <span>{item.label}</span>
             </button>
           );

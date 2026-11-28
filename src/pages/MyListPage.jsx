@@ -14,10 +14,10 @@ export default function MyListPage({ navigate }) {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setTab("watchlist")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
               tab === "watchlist"
-                ? "bg-violet-600 text-white"
-                : "bg-white/5 text-zinc-400 hover:text-white"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
             }`}
           >
             <Bookmark className="h-4 w-4" />
@@ -25,10 +25,10 @@ export default function MyListPage({ navigate }) {
           </button>
           <button
             onClick={() => setTab("history")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
               tab === "history"
-                ? "bg-violet-600 text-white"
-                : "bg-white/5 text-zinc-400 hover:text-white"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
             }`}
           >
             <Clock className="h-4 w-4" />

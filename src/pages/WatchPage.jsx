@@ -318,7 +318,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
           />
 
           {/* Compact Title, Audio, Provider & Server Bar */}
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-surface p-3.5 sm:p-5">
+          <div className="space-y-3 rounded-2xl glass-panel p-3.5 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-sm sm:text-lg font-bold text-white">
@@ -395,10 +395,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                       <button
                         key={key}
                         onClick={() => setSelectedProvider(key)}
-                        className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                           active
-                            ? "border-violet-500 bg-violet-600/20 text-white"
-                            : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+                            ? "glass-pill-active text-white"
+                            : "glass-pill text-zinc-200"
                         }`}
                       >
                         {meta.label}
@@ -455,7 +455,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
         </div>
 
         {/* Episode List */}
-        <aside className="flex flex-col rounded-2xl border border-white/10 bg-surface p-3.5 sm:p-4 lg:col-span-4 lg:max-h-[680px]">
+        <aside className="flex flex-col rounded-2xl glass-panel p-3.5 sm:p-4 lg:col-span-4 lg:max-h-[680px]">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-200">
               Episodes ({currentEpisodes.length})
@@ -512,10 +512,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                       key={`${ep.id}-${ep.number}`}
                       onClick={() => setSelectedEp(ep)}
                       title={ep.title || `Episode ${ep.number}`}
-                      className={`flex items-center justify-center rounded-lg border py-2 text-xs font-bold transition ${
+                      className={`flex items-center justify-center rounded-xl py-2 text-xs font-bold transition ${
                         active
-                          ? "border-violet-500 bg-violet-600 text-white shadow-md shadow-violet-950/50"
-                          : "border-white/10 bg-obsidian text-zinc-300 hover:border-white/25 hover:bg-white/5"
+                          ? "glass-pill-active text-white"
+                          : "glass-pill text-zinc-200"
                       }`}
                     >
                       {ep.number}
@@ -530,7 +530,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
 
       {/* Anime Details */}
       {anime && (
-        <section className="rounded-2xl border border-white/10 bg-surface p-4 sm:p-7">
+        <section className="rounded-2xl glass-panel p-4 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row">
             <div className="flex gap-4 sm:block">
               <img

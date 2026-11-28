@@ -184,7 +184,7 @@ export default function VideoPlayer({
   }
 
   return (
-    <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/10 bg-black shadow-2xl">
+    <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/15 bg-black shadow-2xl">
       <div className="relative aspect-video w-full bg-zinc-950">
         {loading ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 text-zinc-300">
@@ -257,20 +257,20 @@ export default function VideoPlayer({
         )}
       </div>
 
-      {/* Compact Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-surface px-3 py-2 sm:px-4 text-xs">
+      {/* Compact Glossy Control Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/15 glass-bar px-3 py-2 sm:px-4 text-xs">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             disabled={!hasPrev}
             onClick={onPrev}
-            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+            className="flex items-center gap-1 rounded-full glass-pill px-3 py-1.5 font-medium text-zinc-100 transition disabled:opacity-35 disabled:pointer-events-none"
           >
             <SkipBack className="h-3.5 w-3.5" /> Prev
           </button>
           <button
             disabled={!hasNext}
             onClick={onNext}
-            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+            className="flex items-center gap-1 rounded-full glass-pill px-3 py-1.5 font-medium text-zinc-100 transition disabled:opacity-35 disabled:pointer-events-none"
           >
             Next <SkipForward className="h-3.5 w-3.5" />
           </button>

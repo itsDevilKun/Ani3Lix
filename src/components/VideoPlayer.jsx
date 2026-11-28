@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import {
+  Play,
+  Pause,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  PictureInPicture2,
+  Settings,
   SkipBack,
   SkipForward,
   AlertCircle,
@@ -10,6 +20,18 @@ import {
   MonitorPlay,
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+  return `${m}:${String(rem).padStart(2, "0")}`;
+}
 
 export default function VideoPlayer({
   source,
@@ -29,17 +51,30 @@ export default function VideoPlayer({
   loading,
   error,
 }) {
+  const containerRef = useRef(null);
   const videoRef = useRef(null);
   const hlsRef = useRef(null);
+  const hideTimerRef = useRef(null);
+  const lastTapRef = useRef({ time: 0, side: null });
   const onSourceErrorRef = useRef(onSourceError);
   onSourceErrorRef.current = onSourceError;
 
   const [levels, setLevels] = useState([]);
   const [currentLevel, setCurrentLevel] = useState(-1);
   const [playerError, setPlayerError] = useState(null);
-  const [currentTime, setCurrentTime] = useState(0);
 
-  // All subtitles (.vtt, .srt, and .ass converted to WebVTT by /api/proxy/stream)
+  const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+  const [seekToast, setSeekToast] = useState(null);
+
   const vttSubtitles = subtitles;
   const [activeSub, setActiveSub] = useState(() =>
     vttSubtitles.findIndex((s) => s.isDefault)
@@ -54,6 +89,25 @@ export default function VideoPlayer({
     setActiveSub(vttSubtitles.findIndex((s) => s.isDefault));
   }, [subtitles]);
 
+  const scheduleHide = (isPlayingNow = playing) => {
+    clearTimeout(hideTimerRef.current);
+    if (!isPlayingNow || showSettings) return;
+    hideTimerRef.current = setTimeout(() => setShowControls(false), 3200);
+  };
+
+  const revealControls = () => {
+    setShowControls(true);
+    scheduleHide(playing);
+  };
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !proxiedUrl || useEmbed) return;
@@ -61,6 +115,11 @@ export default function VideoPlayer({
     setPlayerError(null);
     setLevels([]);
     setCurrentLevel(-1);
+    setPlaying(false);
+    setBuffering(true);
+    setCurrentTime(0);
+    setDuration(0);
+    setBufferedEnd(0);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -88,6 +147,7 @@ export default function VideoPlayer({
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         setLevels(data.levels || []);
+        setBuffering(false);
         seekInitial();
         video.play().catch(() => {});
       });
@@ -101,6 +161,7 @@ export default function VideoPlayer({
           if (onSourceErrorRef.current?.()) {
             return;
           }
+          setBuffering(false);
           setPlayerError("Stream failed on this server — try another server or provider below.");
         }
       });
@@ -111,14 +172,15 @@ export default function VideoPlayer({
       };
     }
 
-    // Native HLS (Safari) or direct MP4
     video.src = proxiedUrl;
     const onLoaded = () => {
+      setBuffering(false);
       seekInitial();
       video.play().catch(() => {});
     };
     const onErr = () => {
       if (onSourceErrorRef.current?.()) return;
+      setBuffering(false);
       setPlayerError("Failed to load media stream — try another server or provider below.");
     };
     video.addEventListener("loadedmetadata", onLoaded);
@@ -141,17 +203,16 @@ export default function VideoPlayer({
 
       if (e.code === "Space" || e.key.toLowerCase() === "k") {
         e.preventDefault();
-        video.paused ? video.play() : video.pause();
+        togglePlay();
       } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
-        if (document.fullscreenElement) document.exitFullscreen();
-        else video.requestFullscreen?.();
+        toggleFullscreen();
       } else if (e.key.toLowerCase() === "m") {
-        video.muted = !video.muted;
+        toggleMute();
       } else if (e.code === "ArrowRight") {
-        video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+        seekBy(10);
       } else if (e.code === "ArrowLeft") {
-        video.currentTime = Math.max(0, video.currentTime - 10);
+        seekBy(-10);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -168,6 +229,100 @@ export default function VideoPlayer({
     }
   }, [activeSub, vttSubtitles.length, proxiedUrl]);
 
+  function togglePlay() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+    revealControls();
+  }
+
+  function seekBy(delta) {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = Math.max(0, Math.min(video.duration || 0, video.currentTime + delta));
+    video.currentTime = next;
+    setCurrentTime(next);
+    setSeekToast(delta > 0 ? `+${delta}s` : `${delta}s`);
+    setTimeout(() => setSeekToast(null), 650);
+    revealControls();
+  }
+
+  function toggleMute() {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    setMuted(video.muted);
+    revealControls();
+  }
+
+  function toggleFullscreen() {
+    const el = containerRef.current;
+    const video = videoRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {
+        video?.webkitEnterFullscreen?.();
+      });
+    } else if (video?.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();
+    }
+  }
+
+  function togglePiP() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {});
+    } else {
+      video.requestPictureInPicture?.().catch(() => {});
+    }
+  }
+
+  function handleStageClick(e) {
+    if (showSettings) {
+      setShowSettings(false);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const ratio = x / rect.width;
+    const side = ratio < 0.35 ? "left" : ratio > 0.65 ? "right" : "center";
+    const now = Date.now();
+
+    if (side !== "center" && lastTapRef.current.side === side && now - lastTapRef.current.time < 300) {
+      seekBy(side === "left" ? -10 : 10);
+      lastTapRef.current = { time: 0, side: null };
+      return;
+    }
+
+    lastTapRef.current = { time: now, side };
+    setShowControls((prev) => {
+      const next = !prev;
+      if (next) scheduleHide(playing);
+      return next;
+    });
+  }
+
+  function handleQualityChange(levelIndex) {
+    setCurrentLevel(levelIndex);
+    if (hlsRef.current) {
+      hlsRef.current.currentLevel = levelIndex;
+    }
+    setShowSettings(false);
+  }
+
+  function handleSpeedChange(rate) {
+    setPlaybackRate(rate);
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+    setShowSettings(false);
+  }
+
   const showSkipIntro =
     intro && Number.isFinite(intro.start) && Number.isFinite(intro.end) &&
     currentTime >= intro.start && currentTime <= intro.end;
@@ -176,24 +331,27 @@ export default function VideoPlayer({
     outro && Number.isFinite(outro.start) && Number.isFinite(outro.end) &&
     currentTime >= outro.start && currentTime <= outro.end;
 
-  function handleQualityChange(levelIndex) {
-    setCurrentLevel(levelIndex);
-    if (hlsRef.current) {
-      hlsRef.current.currentLevel = levelIndex;
-    }
-  }
+  const showFallbackOpSkip = !intro && currentTime > 2 && currentTime < 240;
+
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
 
   return (
     <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/15 bg-black shadow-2xl">
-      <div className="relative aspect-video w-full bg-zinc-950">
+      <div
+        ref={containerRef}
+        onMouseMove={revealControls}
+        onMouseLeave={() => playing && !showSettings && setShowControls(false)}
+        className="relative aspect-video w-full bg-black select-none group"
+      >
         {loading ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 text-zinc-300">
-            <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+            <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
             <p className="text-xs sm:text-sm font-medium">Fetching stream sources...</p>
           </div>
         ) : error || playerError ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
-            <AlertCircle className="h-9 w-9 text-violet-500" />
+            <AlertCircle className="h-9 w-9 text-violet-400" />
             <p className="max-w-md text-xs sm:text-sm font-medium text-zinc-200">
               {error || playerError}
             </p>
@@ -210,19 +368,39 @@ export default function VideoPlayer({
           <>
             <video
               ref={videoRef}
-              controls
               playsInline
               crossOrigin="anonymous"
+              onPlay={() => {
+                setPlaying(true);
+                setBuffering(false);
+                scheduleHide(true);
+              }}
+              onPause={() => {
+                setPlaying(false);
+                setShowControls(true);
+                clearTimeout(hideTimerRef.current);
+              }}
+              onWaiting={() => setBuffering(true)}
+              onPlaying={() => setBuffering(false)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+              onProgress={(e) => {
+                const v = e.currentTarget;
+                if (v.buffered.length > 0) {
+                  setBufferedEnd(v.buffered.end(v.buffered.length - 1));
+                }
+              }}
               onTimeUpdate={(e) => {
                 const t = e.currentTarget.currentTime;
                 const d = e.currentTarget.duration;
                 setCurrentTime(t);
+                if (Number.isFinite(d) && d > 0) setDuration(d);
                 onProgress?.(t, d);
               }}
               onEnded={() => {
+                setPlaying(false);
                 if (autoNext && hasNext) onNext?.();
               }}
-              className="h-full w-full bg-black"
+              className="h-full w-full bg-black object-contain"
             >
               {vttSubtitles.map((sub, i) => (
                 <track
@@ -236,18 +414,284 @@ export default function VideoPlayer({
               ))}
             </video>
 
-            {(showSkipIntro || showSkipOutro) && (
+            {/* Tap / Double-Tap Gesture Layer */}
+            <div onClick={handleStageClick} className="absolute inset-0 z-10" />
+
+            {/* Buffering Spinner */}
+            {buffering && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                <div className="rounded-full glass-panel p-3.5">
+                  <Loader2 className="h-7 w-7 animate-spin text-violet-300" />
+                </div>
+              </div>
+            )}
+
+            {/* Double-Tap Seek Toast */}
+            {seekToast && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                <div className="rounded-full glass-panel px-4 py-1.5 text-sm font-bold text-white">
+                  {seekToast}
+                </div>
+              </div>
+            )}
+
+            {/* AniSkip / Quick OP Skip Button */}
+            {(showSkipIntro || showSkipOutro || showFallbackOpSkip) && (
               <button
-                onClick={() => {
-                  const target = showSkipIntro ? intro.end : outro.end;
-                  if (videoRef.current) videoRef.current.currentTime = target;
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (showSkipIntro) {
+                    if (videoRef.current) videoRef.current.currentTime = intro.end;
+                  } else if (showSkipOutro) {
+                    if (videoRef.current) videoRef.current.currentTime = outro.end;
+                  } else {
+                    seekBy(85);
+                  }
                 }}
-                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white transition hover:brightness-110 active:scale-95"
+                className={`absolute right-3 z-30 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold text-white transition active:scale-95 ${
+                  showControls ? "bottom-16 sm:bottom-20" : "bottom-4"
+                } ${
+                  showSkipIntro || showSkipOutro
+                    ? "glass-pill-active"
+                    : "glass-pill"
+                }`}
               >
                 <FastForward className="h-3.5 w-3.5" />
-                {showSkipIntro ? "Skip Intro" : "Skip Outro"}
+                {showSkipIntro
+                  ? "Skip Intro"
+                  : showSkipOutro
+                  ? "Skip Outro"
+                  : "+85s Skip OP"}
               </button>
             )}
+
+            {/* Custom Frosted Glass Controls Overlay */}
+            <div
+              className={`absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/15 to-black/45 transition-opacity duration-200 pointer-events-none ${
+                showControls || !playing ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              {/* Top Bar */}
+              <div className="flex items-center justify-end gap-2 p-3 pointer-events-auto">
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowSettings((s) => !s);
+                    }}
+                    title="Quality, Speed & Subtitles"
+                    className="rounded-full glass-pill p-2 text-white transition"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </button>
+
+                  {showSettings && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute right-0 top-full mt-2 w-52 rounded-2xl glass-panel p-3 text-xs space-y-3 z-40"
+                    >
+                      {levels.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Quality
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            <button
+                              onClick={() => handleQualityChange(-1)}
+                              className={`rounded-full px-2 py-1 text-[11px] font-semibold ${
+                                currentLevel === -1 ? "glass-pill-active text-white" : "glass-pill text-zinc-200"
+                              }`}
+                            >
+                              Auto
+                            </button>
+                            {levels.map((lvl, i) => (
+                              <button
+                                key={i}
+                                onClick={() => handleQualityChange(i)}
+                                className={`rounded-full px-2 py-1 text-[11px] font-semibold ${
+                                  currentLevel === i ? "glass-pill-active text-white" : "glass-pill text-zinc-200"
+                                }`}
+                              >
+                                {lvl.height ? `${lvl.height}p` : `L${i + 1}`}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Speed
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+                            <button
+                              key={r}
+                              onClick={() => handleSpeedChange(r)}
+                              className={`rounded-full px-2 py-1 text-[11px] font-semibold ${
+                                playbackRate === r ? "glass-pill-active text-white" : "glass-pill text-zinc-200"
+                              }`}
+                            >
+                              {r}x
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {vttSubtitles.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Subtitles
+                          </p>
+                          <select
+                            value={activeSub}
+                            onChange={(e) => {
+                              setActiveSub(Number(e.target.value));
+                              setShowSettings(false);
+                            }}
+                            className="w-full rounded-xl border border-white/15 bg-black/70 px-2 py-1.5 text-xs text-white outline-none"
+                          >
+                            <option value={-1}>Off</option>
+                            {vttSubtitles.map((s, i) => (
+                              <option key={i} value={i}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Center Play / Seek Buttons */}
+              <div className="flex items-center justify-center gap-6 sm:gap-10 pointer-events-auto">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekBy(-10);
+                  }}
+                  aria-label="Rewind 10 seconds"
+                  className="rounded-full glass-pill p-2.5 sm:p-3 text-white transition active:scale-90"
+                >
+                  <RotateCcw className="h-5 w-5" />
+                </button>
+
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePlay();
+                  }}
+                  aria-label={playing ? "Pause" : "Play"}
+                  className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full glass-pill-active text-white transition hover:scale-105 active:scale-95"
+                >
+                  {playing ? (
+                    <Pause className="h-6 w-6 fill-white" />
+                  ) : (
+                    <Play className="h-6 w-6 fill-white ml-0.5" />
+                  )}
+                </button>
+
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekBy(10);
+                  }}
+                  aria-label="Forward 10 seconds"
+                  className="rounded-full glass-pill p-2.5 sm:p-3 text-white transition active:scale-90"
+                >
+                  <RotateCw className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Bottom Timeline + Controls */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="space-y-2 px-3 pb-2.5 sm:px-4 sm:pb-3 pointer-events-auto"
+              >
+                {/* Custom Violet Progress Track */}
+                <div className="relative flex h-5 items-center">
+                  <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-white/30"
+                      style={{ width: `${bufferedPct}%` }}
+                    />
+                    {intro && duration > 0 && (
+                      <div
+                        className="absolute inset-y-0 bg-amber-400/75"
+                        style={{
+                          left: `${(intro.start / duration) * 100}%`,
+                          width: `${((intro.end - intro.start) / duration) * 100}%`,
+                        }}
+                      />
+                    )}
+                    {outro && duration > 0 && (
+                      <div
+                        className="absolute inset-y-0 bg-amber-400/75"
+                        style={{
+                          left: `${(outro.start / duration) * 100}%`,
+                          width: `${((outro.end - outro.start) / duration) * 100}%`,
+                        }}
+                      />
+                    )}
+                    <div
+                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-violet-500 to-indigo-400"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <div
+                    className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-white shadow-md shadow-black/60"
+                    style={{ left: `${progressPct}%` }}
+                  />
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration || 100}
+                    step={0.5}
+                    value={currentTime}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (videoRef.current) videoRef.current.currentTime = val;
+                      setCurrentTime(val);
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-xs text-zinc-200">
+                  <div className="flex items-center gap-2.5">
+                    <button onClick={toggleMute} className="hover:text-white">
+                      {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                    <span className="font-medium tabular-nums text-[11px] sm:text-xs">
+                      {formatTime(currentTime)} <span className="text-zinc-400">/ {formatTime(duration)}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={togglePiP}
+                      title="Picture-in-Picture"
+                      className="hidden sm:block rounded-lg p-1 hover:bg-white/10"
+                    >
+                      <PictureInPicture2 className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={toggleFullscreen}
+                      title="Fullscreen"
+                      className="rounded-lg p-1 hover:bg-white/10"
+                    >
+                      {isFullscreen ? (
+                        <Minimize className="h-4 w-4" />
+                      ) : (
+                        <Maximize className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-zinc-400">
@@ -257,7 +701,7 @@ export default function VideoPlayer({
         )}
       </div>
 
-      {/* Compact Glossy Control Strip */}
+      {/* Compact Glossy Control Strip Below Player */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/15 glass-bar px-3 py-2 sm:px-4 text-xs">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
@@ -286,28 +730,13 @@ export default function VideoPlayer({
         </div>
 
         <div className="flex items-center gap-2">
-          {levels.length > 0 && (
-            <select
-              value={currentLevel}
-              onChange={(e) => handleQualityChange(Number(e.target.value))}
-              className="rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-200 outline-none"
-            >
-              <option value={-1}>Auto</option>
-              {levels.map((lvl, i) => (
-                <option key={i} value={i}>
-                  {lvl.height ? `${lvl.height}p` : `L${i + 1}`}
-                </option>
-              ))}
-            </select>
-          )}
-
           {vttSubtitles.length > 0 && (
             <div className="flex items-center gap-1">
               <Captions className="h-3.5 w-3.5 text-zinc-400" />
               <select
                 value={activeSub}
                 onChange={(e) => setActiveSub(Number(e.target.value))}
-                className="max-w-[110px] rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-200 outline-none"
+                className="max-w-[120px] rounded-full border border-white/15 bg-black/50 px-2.5 py-1 text-xs font-medium text-zinc-200 outline-none"
               >
                 <option value={-1}>Subs: Off</option>
                 {vttSubtitles.map((s, i) => (

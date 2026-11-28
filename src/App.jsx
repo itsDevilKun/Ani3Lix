@@ -42,9 +42,18 @@ export default function App() {
     <div className="relative min-h-screen bg-obsidian text-zinc-100 flex flex-col overflow-x-hidden">
       {/* Ambient backdrop glow for site-wide frosted glass refraction */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-violet-700/20 blur-[120px]" />
-        <div className="absolute right-[-10%] top-[22%] h-[380px] w-[380px] rounded-full bg-indigo-600/15 blur-[130px]" />
-        <div className="absolute bottom-[-10%] left-[20%] h-[360px] w-[360px] rounded-full bg-amber-500/10 blur-[130px]" />
+        <div
+          className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full blur-[120px] transition-colors duration-700"
+          style={{ background: "var(--orb-1)" }}
+        />
+        <div
+          className="absolute right-[-10%] top-[22%] h-[380px] w-[380px] rounded-full blur-[130px] transition-colors duration-700"
+          style={{ background: "var(--orb-2)" }}
+        />
+        <div
+          className="absolute bottom-[-10%] left-[20%] h-[360px] w-[360px] rounded-full blur-[130px] transition-colors duration-700"
+          style={{ background: "var(--orb-3)" }}
+        />
       </div>
 
       <Navbar route={loc.path} navigate={navigate} />

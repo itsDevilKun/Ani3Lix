@@ -8,9 +8,17 @@ export default {
         surface: "#12141c",
         card: "#171a24",
         accent: {
-          DEFAULT: "#7c3aed",
-          hover: "#8b5cf6",
-          soft: "rgba(124, 58, 237, 0.16)",
+          DEFAULT: "rgb(var(--accent-600) / <alpha-value>)",
+          hover: "rgb(var(--accent-500) / <alpha-value>)",
+          soft: "rgb(var(--accent-500) / 0.16)",
+        },
+        violet: {
+          300: "rgb(var(--accent-300) / <alpha-value>)",
+          400: "rgb(var(--accent-400) / <alpha-value>)",
+          500: "rgb(var(--accent-500) / <alpha-value>)",
+          600: "rgb(var(--accent-600) / <alpha-value>)",
+          700: "rgb(var(--accent-700) / <alpha-value>)",
+          950: "rgb(var(--accent-950) / <alpha-value>)",
         },
       },
       fontFamily: {

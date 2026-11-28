@@ -74,6 +74,7 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [seekToast, setSeekToast] = useState(null);
+  const [usedOpSkip, setUsedOpSkip] = useState(false);
 
   const vttSubtitles = subtitles;
   const [activeSub, setActiveSub] = useState(() =>
@@ -120,6 +121,7 @@ export default function VideoPlayer({
     setCurrentTime(0);
     setDuration(0);
     setBufferedEnd(0);
+    setUsedOpSkip(false);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -331,7 +333,8 @@ export default function VideoPlayer({
     outro && Number.isFinite(outro.start) && Number.isFinite(outro.end) &&
     currentTime >= outro.start && currentTime <= outro.end;
 
-  const showFallbackOpSkip = !intro && currentTime > 2 && currentTime < 240;
+  const showFallbackOpSkip =
+    !intro && !usedOpSkip && currentTime > 2 && currentTime < 120 && (showControls || !playing);
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
@@ -445,6 +448,7 @@ export default function VideoPlayer({
                   } else if (showSkipOutro) {
                     if (videoRef.current) videoRef.current.currentTime = outro.end;
                   } else {
+                    setUsedOpSkip(true);
                     seekBy(85);
                   }
                 }}

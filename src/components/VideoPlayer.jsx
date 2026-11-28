@@ -448,8 +448,10 @@ export default function VideoPlayer({
                     seekBy(85);
                   }
                 }}
-                className={`absolute right-3 z-30 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold text-white transition active:scale-95 ${
-                  showControls ? "bottom-16 sm:bottom-20" : "bottom-4"
+                className={`absolute z-30 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-bold text-white transition active:scale-95 ${
+                  showControls || !playing
+                    ? "top-3 left-3"
+                    : "bottom-3 right-3"
                 } ${
                   showSkipIntro || showSkipOutro
                     ? "glass-pill-active"

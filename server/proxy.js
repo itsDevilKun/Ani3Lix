@@ -268,6 +268,41 @@ async function handleAniListDetail(id, res) {
   sendJson(res, 200, data.Media);
 }
 
+async function handleAniSkip(malId, ep, res) {
+  const cacheKey = `aniskip:${malId}:${ep}`;
+  const cached = getCached(cacheKey);
+  if (cached) return sendJson(res, 200, cached);
+
+  try {
+    const url = `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`;
+    const upstream = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": DEFAULT_UA },
+    });
+    if (!upstream.ok) {
+      const empty = { intro: null, outro: null };
+      setCached(cacheKey, empty, 15 * 60_000);
+      return sendJson(res, 200, empty);
+    }
+    const json = await upstream.json();
+    let intro = null;
+    let outro = null;
+    if (json?.found && Array.isArray(json.results)) {
+      for (const item of json.results) {
+        if (item.skipType === "op" && item.interval) {
+          intro = { start: item.interval.startTime, end: item.interval.endTime };
+        } else if (item.skipType === "ed" && item.interval) {
+          outro = { start: item.interval.startTime, end: item.interval.endTime };
+        }
+      }
+    }
+    const payload = { intro, outro };
+    setCached(cacheKey, payload, 60 * 60_000);
+    sendJson(res, 200, payload);
+  } catch {
+    sendJson(res, 200, { intro: null, outro: null });
+  }
+}
+
 // --- FlixCloud helpers (from Anivexa-API README) ---
 const FLIX_IMAGE_XOR_KEY = Uint8Array.from([
   157, 42, 241, 71, 179, 142, 92, 112,
@@ -633,6 +668,10 @@ const server = http.createServer(async (req, res) => {
     const detailMatch = pathname.match(/^\/api\/anilist\/anime\/(\d+)$/);
     if (detailMatch) {
       return await handleAniListDetail(detailMatch[1], res);
+    }
+    const skipMatch = pathname.match(/^\/api\/aniskip\/(\d+)\/(\d+(?:\.\d+)?)$/);
+    if (skipMatch) {
+      return await handleAniSkip(skipMatch[1], skipMatch[2], res);
     }
     if (pathname.startsWith("/api/anivexa")) {
       return await handleAnivexaForward(req, res, pathname, search);

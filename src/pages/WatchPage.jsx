@@ -17,6 +17,8 @@ import {
   fetchAnimeDetail,
   fetchEpisodes,
   fetchWatchSources,
+  prefetchWatchSources,
+  fetchSkipTimes,
   normalizeWatchPayload,
   pickTitle,
 } from "../lib/api";
@@ -69,6 +71,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [epFilter, setEpFilter] = useState("");
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
+  const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
 
   const lastSavedRef = useRef(0);
 
@@ -244,6 +247,30 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const hasPrev = epIndex > 0;
   const hasNext = epIndex >= 0 && epIndex < currentEpisodes.length - 1;
 
+  // Fetch AniSkip intro/outro timestamps when MAL ID & episode are available
+  const malId = anime?.idMal || mappings?.mal || null;
+  useEffect(() => {
+    if (!malId || !selectedEp?.number) {
+      setAniSkip({ intro: null, outro: null });
+      return;
+    }
+    let cancelled = false;
+    fetchSkipTimes(malId, selectedEp.number).then((res) => {
+      if (!cancelled) setAniSkip(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [malId, selectedEp?.number]);
+
+  // Pre-fetch next episode sources once current episode finishes loading
+  useEffect(() => {
+    if (!watchLoading && watchData && hasNext && selectedProvider) {
+      const nextEp = currentEpisodes[epIndex + 1];
+      prefetchWatchSources(selectedProvider, animeId, audio, nextEp);
+    }
+  }, [watchLoading, watchData, hasNext, epIndex, selectedProvider, animeId, audio]);
+
   const filteredEpisodes = useMemo(() => {
     if (!epFilter.trim()) return currentEpisodes;
     const q = epFilter.trim().toLowerCase();
@@ -298,8 +325,8 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             source={activeSource}
             embed={activeEmbed}
             subtitles={watchData?.subtitles || []}
-            intro={watchData?.intro}
-            outro={watchData?.outro}
+            intro={watchData?.intro || aniSkip.intro}
+            outro={watchData?.outro || aniSkip.outro}
             hasPrev={hasPrev}
             hasNext={hasNext}
             onPrev={() => hasPrev && setSelectedEp(currentEpisodes[epIndex - 1])}

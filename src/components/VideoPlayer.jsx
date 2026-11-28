@@ -242,7 +242,7 @@ export default function VideoPlayer({
                   const target = showSkipIntro ? intro.end : outro.end;
                   if (videoRef.current) videoRef.current.currentTime = target;
                 }}
-                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-violet-600"
+                className="absolute bottom-14 right-3 z-20 flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white transition hover:brightness-110 active:scale-95"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 {showSkipIntro ? "Skip Intro" : "Skip Outro"}

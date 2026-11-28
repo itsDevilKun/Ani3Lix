@@ -86,20 +86,57 @@ export async function fetchEpisodes(id, providers = [], includeMap = true) {
   return res.json();
 }
 
-export async function fetchWatchSources(provider, animeId, audio, episode) {
-  let path;
+const watchRequestCache = new Map();
+
+function buildWatchPath(provider, animeId, audio, episode) {
   if (episode?.id && String(episode.id).startsWith(`${provider}-`)) {
-    path = `/api/anivexa/watch/${provider}/${animeId}/${audio}/${episode.id}`;
-  } else {
-    const epNum = episode?.number ?? episode;
-    path = `/api/anivexa/watch/${provider}/${animeId}/${audio}/${provider}-${epNum}`;
+    return `/api/anivexa/watch/${provider}/${animeId}/${audio}/${episode.id}`;
   }
-  const res = await fetch(path);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Watch route failed (${res.status})`);
+  const epNum = episode?.number ?? episode;
+  return `/api/anivexa/watch/${provider}/${animeId}/${audio}/${provider}-${epNum}`;
+}
+
+export async function fetchWatchSources(provider, animeId, audio, episode) {
+  const path = buildWatchPath(provider, animeId, audio, episode);
+  if (watchRequestCache.has(path)) {
+    return watchRequestCache.get(path);
   }
-  return data;
+
+  const promise = fetch(path)
+    .then(async (res) => {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Watch route failed (${res.status})`);
+      }
+      return data;
+    })
+    .catch((err) => {
+      watchRequestCache.delete(path);
+      throw err;
+    });
+
+  if (watchRequestCache.size > 30) {
+    const oldest = watchRequestCache.keys().next().value;
+    watchRequestCache.delete(oldest);
+  }
+  watchRequestCache.set(path, promise);
+  return promise;
+}
+
+export function prefetchWatchSources(provider, animeId, audio, episode) {
+  if (!provider || !animeId || !episode) return;
+  fetchWatchSources(provider, animeId, audio, episode).catch(() => {});
+}
+
+export async function fetchSkipTimes(malId, episodeNumber) {
+  if (!malId || !episodeNumber) return { intro: null, outro: null };
+  try {
+    const res = await fetch(`/api/aniskip/${malId}/${episodeNumber}`);
+    if (!res.ok) return { intro: null, outro: null };
+    return await res.json();
+  } catch {
+    return { intro: null, outro: null };
+  }
 }
 
 export function buildProxyStreamUrl(url, headers = {}, playlistKey = "") {

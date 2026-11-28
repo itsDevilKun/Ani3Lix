@@ -1,5 +1,6 @@
 const WATCHLIST_KEY = "anivexa_watchlist_v1";
 const HISTORY_KEY = "anivexa_history_v1";
+const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
 
 function safeRead(key, fallback) {
   try {
@@ -67,4 +68,21 @@ export function removeHistoryItem(animeId) {
 
 export function clearHistory() {
   safeWrite(HISTORY_KEY, []);
+}
+
+export function getPreferredProvider() {
+  try {
+    return localStorage.getItem(PREFERRED_PROVIDER_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPreferredProvider(provider) {
+  if (!provider) return;
+  try {
+    localStorage.setItem(PREFERRED_PROVIDER_KEY, provider);
+  } catch {
+    // ignore storage errors
+  }
 }

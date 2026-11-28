@@ -22,7 +22,14 @@ import {
   normalizeWatchPayload,
   pickTitle,
 } from "../lib/api";
-import { getHistory, isInWatchlist, saveWatchProgress, toggleWatchlist } from "../lib/storage";
+import {
+  getHistory,
+  getPreferredProvider,
+  isInWatchlist,
+  saveWatchProgress,
+  setPreferredProvider,
+  toggleWatchlist,
+} from "../lib/storage";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
 
@@ -98,10 +105,11 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       .catch(() => {});
 
     const reqProvider = queryParams.get("provider");
-    const fastBatch =
-      reqProvider && PROVIDER_META[reqProvider] && !FAST_PROVIDERS.includes(reqProvider)
-        ? [reqProvider, ...FAST_PROVIDERS]
-        : FAST_PROVIDERS;
+    const savedProvider = getPreferredProvider();
+    const priorityProviders = [reqProvider, savedProvider].filter(
+      (p) => p && PROVIDER_META[p] && !FAST_PROVIDERS.includes(p)
+    );
+    const fastBatch = [...new Set([...priorityProviders, ...FAST_PROVIDERS])];
     const restBatch = REST_PROVIDERS.filter((p) => !fastBatch.includes(p));
 
     const applySelectionIfNeeded = (map) => {
@@ -110,8 +118,13 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
 
       setSelectedProvider((prev) => {
         if (prev && map[prev]) return prev;
+        const savedProvider = getPreferredProvider();
         const initialProvider =
-          reqProvider && map[reqProvider] ? reqProvider : availableKeys[0];
+          reqProvider && map[reqProvider]
+            ? reqProvider
+            : savedProvider && map[savedProvider]
+            ? savedProvider
+            : availableKeys[0];
         const pData = map[initialProvider];
         const reqAudio = queryParams.get("audio") === "dub" ? "dub" : "sub";
         const initialAudio =
@@ -213,6 +226,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
           if (normalized.playableSources.length === 0 && normalized.embeds.length > 0) {
             setUseEmbedIdx(0);
           }
+          setPreferredProvider(selectedProvider);
           setWatchData(normalized);
         }
       })
@@ -421,7 +435,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     return (
                       <button
                         key={key}
-                        onClick={() => setSelectedProvider(key)}
+                        onClick={() => {
+                          setSelectedProvider(key);
+                          setPreferredProvider(key);
+                        }}
                         className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                           active
                             ? "glass-pill-active text-white"

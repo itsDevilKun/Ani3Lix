@@ -508,7 +508,8 @@ async function handleStreamProxy(req, res, urlObj) {
   const isLikelyBinaryMedia =
     /video\/|audio\/|mp2t|mp4|webm|octet-stream/i.test(contentType) &&
     !/\.m3u8(\?|$)/i.test(targetUrl) &&
-    !/\.png(\?|$)/i.test(targetUrl);
+    !/\.png(\?|$)/i.test(targetUrl) &&
+    !/\.(ass|ssa|vtt|srt)(\?|$)/i.test(targetUrl);
 
   if (!isDefinitelyM3u8 && isLikelyBinaryMedia && upstream.body) {
     const headers = {

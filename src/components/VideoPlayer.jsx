@@ -39,8 +39,8 @@ export default function VideoPlayer({
   const [playerError, setPlayerError] = useState(null);
   const [currentTime, setCurrentTime] = useState(0);
 
-  // HTML5 <track> supports .vtt; skip raw .ass/.ssa tracks
-  const vttSubtitles = subtitles.filter((s) => !/\.(ass|ssa)(\?|$)/i.test(s.url));
+  // All subtitles (.vtt, .srt, and .ass converted to WebVTT by /api/proxy/stream)
+  const vttSubtitles = subtitles;
   const [activeSub, setActiveSub] = useState(() =>
     vttSubtitles.findIndex((s) => s.isDefault)
   );

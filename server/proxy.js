@@ -414,6 +414,62 @@ function rewriteM3u8(text, baseUrl, referer, origin, route = "/api/proxy/stream"
     .join("\n");
 }
 
+function assTimeToVtt(t) {
+  const m = String(t).trim().match(/^(\d+):(\d{2}):(\d{2})\.(\d{2,3})$/);
+  if (!m) return "00:00:00.000";
+  const hh = m[1].padStart(2, "0");
+  const mm = m[2];
+  const ss = m[3];
+  const ms = m[4].length === 2 ? `${m[4]}0` : m[4];
+  return `${hh}:${mm}:${ss}.${ms}`;
+}
+
+function convertAssToVtt(assText) {
+  const lines = assText.split(/\r?\n/);
+  const cues = ["WEBVTT", ""];
+  let formatFields = ["Layer", "Start", "End", "Style", "Name", "MarginL", "MarginR", "MarginV", "Effect", "Text"];
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.startsWith("Format:")) {
+      formatFields = line.slice(7).split(",").map((s) => s.trim());
+      continue;
+    }
+    if (!line.startsWith("Dialogue:")) continue;
+
+    const rest = line.slice(9).trimStart();
+    const parts = [];
+    let idx = 0;
+    for (let i = 0; i < formatFields.length - 1; i++) {
+      const comma = rest.indexOf(",", idx);
+      if (comma === -1) break;
+      parts.push(rest.slice(idx, comma).trim());
+      idx = comma + 1;
+    }
+    parts.push(rest.slice(idx));
+
+    const startIdx = formatFields.indexOf("Start");
+    const endIdx = formatFields.indexOf("End");
+    const textIdx = formatFields.length - 1;
+    if (startIdx < 0 || endIdx < 0 || parts.length <= textIdx) continue;
+
+    const start = assTimeToVtt(parts[startIdx]);
+    const end = assTimeToVtt(parts[endIdx]);
+    const text = parts[textIdx]
+      .replace(/\{[^}]*\}/g, "")
+      .replace(/\\N|\\n/g, "\n")
+      .replace(/\\h/g, " ")
+      .trim();
+
+    if (!text) continue;
+    cues.push(`${start} --> ${end}`);
+    cues.push(text);
+    cues.push("");
+  }
+
+  return cues.join("\n");
+}
+
 function assertHttpUrl(raw) {
   const parsed = new URL(raw);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -481,6 +537,20 @@ async function handleStreamProxy(req, res, urlObj) {
       "Cache-Control": "no-cache",
     });
     return res.end(rewritten);
+  }
+
+  const looksLikeAss =
+    /\.(ass|ssa)(\?|$)/i.test(targetUrl) ||
+    headText.startsWith("[Script Info]");
+
+  if (looksLikeAss) {
+    const vtt = convertAssToVtt(buf.toString("utf8"));
+    res.writeHead(200, {
+      "Content-Type": "text/vtt; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=3600",
+    });
+    return res.end(vtt);
   }
 
   const headers = {

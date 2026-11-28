@@ -1,14 +1,23 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import Navbar from "./components/Navbar";
 import HomePage from "./pages/HomePage";
-import BrowsePage from "./pages/BrowsePage";
-import WatchPage from "./pages/WatchPage";
-import MyListPage from "./pages/MyListPage";
+
+const BrowsePage = lazy(() => import("./pages/BrowsePage"));
+const WatchPage = lazy(() => import("./pages/WatchPage"));
+const MyListPage = lazy(() => import("./pages/MyListPage"));
 
 function parseLocation() {
   const path = window.location.pathname || "/";
   const search = new URLSearchParams(window.location.search);
   return { path, search };
+}
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[45vh] items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />
+    </div>
+  );
 }
 
 export default function App() {
@@ -41,20 +50,22 @@ export default function App() {
       <Navbar route={loc.path} navigate={navigate} />
 
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
-        {watchMatch ? (
-          <WatchPage
-            key={watchMatch[1]}
-            animeId={watchMatch[1]}
-            queryParams={loc.search}
-            navigate={navigate}
-          />
-        ) : loc.path === "/browse" ? (
-          <BrowsePage queryParams={loc.search} navigate={navigate} />
-        ) : loc.path === "/mylist" ? (
-          <MyListPage navigate={navigate} />
-        ) : (
-          <HomePage navigate={navigate} />
-        )}
+        <Suspense fallback={<PageLoader />}>
+          {watchMatch ? (
+            <WatchPage
+              key={watchMatch[1]}
+              animeId={watchMatch[1]}
+              queryParams={loc.search}
+              navigate={navigate}
+            />
+          ) : loc.path === "/browse" ? (
+            <BrowsePage queryParams={loc.search} navigate={navigate} />
+          ) : loc.path === "/mylist" ? (
+            <MyListPage navigate={navigate} />
+          ) : (
+            <HomePage navigate={navigate} />
+          )}
+        </Suspense>
       </main>
 
       <footer className="relative z-10 hidden md:block border-t border-white/10 py-6 text-center text-xs text-zinc-500">

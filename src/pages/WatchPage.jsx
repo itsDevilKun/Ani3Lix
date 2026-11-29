@@ -338,6 +338,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
           <VideoPlayer
             source={activeSource}
             embed={activeEmbed}
+            preferredAudio={audio}
             subtitles={watchData?.subtitles || []}
             intro={watchData?.intro || aniSkip.intro}
             outro={watchData?.outro || aniSkip.outro}

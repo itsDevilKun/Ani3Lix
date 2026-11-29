@@ -121,8 +121,19 @@ async function handleAniListHome(res) {
   if (cached) return sendJson(res, 200, cached);
 
   const { season, year } = currentAnimeSeason();
+  const nowSec = Math.floor(Date.now() / 1000);
   const query = `
-    query ($season: MediaSeason, $year: Int) {
+    query ($season: MediaSeason, $year: Int, $airStart: Int, $airEnd: Int) {
+      latestAiring: Page(page: 1, perPage: 28) {
+        airingSchedules(airingAt_greater: $airStart, airingAt_lesser: $airEnd, sort: TIME_DESC) {
+          episode
+          airingAt
+          media {
+            ${MEDIA_CARD_FIELDS}
+            isAdult
+          }
+        }
+      }
       trending: Page(page: 1, perPage: 16) {
         media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
           ${MEDIA_CARD_FIELDS}
@@ -130,6 +141,11 @@ async function handleAniListHome(res) {
       }
       season: Page(page: 1, perPage: 16) {
         media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+      movies: Page(page: 1, perPage: 16) {
+        media(type: ANIME, format: MOVIE, sort: POPULARITY_DESC, isAdult: false) {
           ${MEDIA_CARD_FIELDS}
         }
       }
@@ -146,11 +162,29 @@ async function handleAniListHome(res) {
     }
   `;
 
-  const data = await queryAniList(query, { season, year });
+  const data = await queryAniList(query, {
+    season,
+    year,
+    airStart: nowSec - 48 * 3600,
+    airEnd: nowSec,
+  });
+
+  const seenAiring = new Set();
+  const latestAiring = [];
+  for (const s of data.latestAiring?.airingSchedules ?? []) {
+    const m = s?.media;
+    if (!m || m.isAdult || seenAiring.has(m.id)) continue;
+    seenAiring.add(m.id);
+    latestAiring.push({ ...m, _airedEp: s.episode });
+    if (latestAiring.length >= 16) break;
+  }
+
   const payload = {
     season: { season, year },
+    latestAiring,
     trending: data.trending?.media ?? [],
     seasonal: data.season?.media ?? [],
+    movies: data.movies?.media ?? [],
     popular: data.popular?.media ?? [],
     topRated: data.topRated?.media ?? [],
   };

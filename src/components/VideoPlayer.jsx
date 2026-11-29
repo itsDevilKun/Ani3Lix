@@ -71,6 +71,7 @@ function parseVttCues(vttText) {
 export default function VideoPlayer({
   source,
   embed,
+  preferredAudio = "sub",
   subtitles = [],
   intro,
   outro,
@@ -96,6 +97,8 @@ export default function VideoPlayer({
 
   const [levels, setLevels] = useState([]);
   const [currentLevel, setCurrentLevel] = useState(-1);
+  const [audioTracks, setAudioTracks] = useState([]);
+  const [currentAudioTrack, setCurrentAudioTrack] = useState(-1);
   const [playerError, setPlayerError] = useState(null);
 
   const [playing, setPlaying] = useState(false);
@@ -186,6 +189,8 @@ export default function VideoPlayer({
     setPlayerError(null);
     setLevels([]);
     setCurrentLevel(-1);
+    setAudioTracks([]);
+    setCurrentAudioTrack(-1);
     setPlaying(false);
     setBuffering(true);
     setCurrentTime(0);
@@ -219,8 +224,30 @@ export default function VideoPlayer({
       hls.loadSource(proxiedUrl);
       hls.attachMedia(video);
 
+      const syncAudioTrack = (tracks) => {
+        if (!Array.isArray(tracks) || tracks.length === 0) return;
+        setAudioTracks(tracks);
+        const targetIdx = tracks.findIndex((t) => {
+          const label = `${t.lang || ""} ${t.name || ""}`;
+          return preferredAudio === "dub"
+            ? /\b(eng|en|english|dub)\b/i.test(label)
+            : /\b(jpn|ja|jap|native|orig|sub)\b/i.test(label);
+        });
+        if (targetIdx >= 0) {
+          hls.audioTrack = targetIdx;
+          setCurrentAudioTrack(targetIdx);
+        } else {
+          setCurrentAudioTrack(hls.audioTrack);
+        }
+      };
+
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
+        syncAudioTrack(data.audioTracks || hls.audioTracks || []);
+      });
+
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         setLevels(data.levels || []);
+        syncAudioTrack(hls.audioTracks || []);
         setBuffering(false);
         seekInitial();
         video.play().catch(() => {});
@@ -616,6 +643,33 @@ export default function VideoPlayer({
                       onClick={(e) => e.stopPropagation()}
                       className="absolute right-0 top-full mt-2 w-56 max-h-[165px] sm:max-h-[300px] overflow-y-auto rounded-2xl glass-menu p-3 text-xs space-y-2.5 z-40"
                     >
+                      {audioTracks.length > 1 && (
+                        <div>
+                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Audio Track
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {audioTracks.map((trk, i) => (
+                              <button
+                                key={i}
+                                onClick={() => {
+                                  if (hlsRef.current) hlsRef.current.audioTrack = i;
+                                  setCurrentAudioTrack(i);
+                                  setShowSettings(false);
+                                }}
+                                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                                  currentAudioTrack === i
+                                    ? "glass-pill-active text-white"
+                                    : "glass-pill text-zinc-200"
+                                }`}
+                              >
+                                {trk.name || trk.lang || `Track ${i + 1}`}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {levels.length > 0 && (
                         <div>
                           <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">

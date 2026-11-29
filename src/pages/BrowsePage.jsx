@@ -58,6 +58,9 @@ export default function BrowsePage({ queryParams, navigate }) {
 
   useEffect(() => {
     setQ(queryParams.get("q") || "");
+    setGenre(queryParams.get("genre") || "");
+    setFormat(queryParams.get("format") || "");
+    setStatus(queryParams.get("status") || "");
     setSort(queryParams.get("sort") || (queryParams.get("q") ? "SEARCH_MATCH" : "TRENDING_DESC"));
   }, [queryParams.toString()]);
 

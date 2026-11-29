@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle } from "lucide-react";
+import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film } from "lucide-react";
 import { fetchHome } from "../lib/api";
 import { getHistory } from "../lib/storage";
 import HeroSpotlight from "../components/HeroSpotlight";
@@ -106,6 +106,15 @@ export default function HomePage({ navigate }) {
       )}
 
       <SectionRow
+        title="Latest Airing"
+        icon={Radio}
+        items={data?.latestAiring}
+        renderSubtitle={(a) => (a._airedEp ? `Ep ${a._airedEp} Aired` : "Airing")}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
+        onViewAll={() => navigate("/schedule")}
+      />
+
+      <SectionRow
         title="Trending Now"
         icon={Flame}
         items={data?.trending}
@@ -119,6 +128,14 @@ export default function HomePage({ navigate }) {
         items={data?.seasonal}
         onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=POPULARITY_DESC")}
+      />
+
+      <SectionRow
+        title="Anime Movies"
+        icon={Film}
+        items={data?.movies}
+        onSelect={(a) => navigate(`/watch/${a.id}`)}
+        onViewAll={() => navigate("/browse?format=MOVIE")}
       />
 
       <SectionRow

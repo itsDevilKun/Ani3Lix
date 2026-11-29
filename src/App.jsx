@@ -48,19 +48,31 @@ export default function App() {
         if (cfg.headScript) {
           const id = "ani3lix-ad-head";
           if (!document.getElementById(id)) {
-            const container = document.createElement("div");
-            container.id = id;
-            const range = document.createRange();
-            range.selectNodeContents(document.head);
-            if (cfg.headScript.trim().startsWith("<")) {
-              container.appendChild(range.createContextualFragment(cfg.headScript));
-              document.head.appendChild(container);
+            const raw = cfg.headScript.trim();
+            if (raw.startsWith("<")) {
+              const tpl = document.createElement("template");
+              tpl.innerHTML = raw;
+              const holder = document.createElement("div");
+              holder.id = id;
+              for (const node of Array.from(tpl.content.childNodes)) {
+                if (node.nodeName === "SCRIPT") {
+                  const s = document.createElement("script");
+                  for (const attr of Array.from(node.attributes)) {
+                    s.setAttribute(attr.name, attr.value);
+                  }
+                  if (node.textContent) s.textContent = node.textContent;
+                  holder.appendChild(s);
+                } else {
+                  holder.appendChild(node.cloneNode(true));
+                }
+              }
+              document.body.appendChild(holder);
             } else {
               const s = document.createElement("script");
               s.id = id;
               s.async = true;
-              s.src = cfg.headScript.trim();
-              document.head.appendChild(s);
+              s.src = raw;
+              document.body.appendChild(s);
             }
           }
         }

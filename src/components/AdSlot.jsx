@@ -9,13 +9,29 @@ export default function AdSlot({ html, label = "Sponsored", className = "" }) {
     el.innerHTML = "";
     if (!html) return;
 
-    try {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const frag = range.createContextualFragment(html);
-      el.appendChild(frag);
-    } catch {
-      el.innerHTML = html;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+
+    const scripts = [];
+    const nodes = Array.from(tpl.content.childNodes);
+    for (const node of nodes) {
+      if (node.nodeName === "SCRIPT") {
+        scripts.push(node);
+      } else {
+        el.appendChild(node.cloneNode(true));
+      }
+    }
+
+    // Append container divs first, then create fresh <script> elements so browsers always execute them
+    for (const oldScript of scripts) {
+      const s = document.createElement("script");
+      for (const attr of Array.from(oldScript.attributes)) {
+        s.setAttribute(attr.name, attr.value);
+      }
+      if (oldScript.textContent) {
+        s.textContent = oldScript.textContent;
+      }
+      el.appendChild(s);
     }
   }, [html]);
 
@@ -28,7 +44,7 @@ export default function AdSlot({ html, label = "Sponsored", className = "" }) {
       </p>
       <div
         ref={hostRef}
-        className="flex min-h-[50px] items-center justify-center overflow-x-auto no-scrollbar"
+        className="flex min-h-[50px] w-full flex-col items-center justify-center overflow-x-auto no-scrollbar"
       />
     </div>
   );

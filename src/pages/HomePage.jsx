@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film } from "lucide-react";
 import { fetchHome } from "../lib/api";
 import { getHistory } from "../lib/storage";
+import { useSiteConfig } from "../lib/config";
 import HeroSpotlight from "../components/HeroSpotlight";
 import AnimeCard from "../components/AnimeCard";
+import AdSlot from "../components/AdSlot";
 
 function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, renderSubtitle }) {
   if (!items.length) return null;
@@ -41,6 +43,7 @@ function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, render
 }
 
 export default function HomePage({ navigate }) {
+  const siteConfig = useSiteConfig();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -138,6 +141,8 @@ export default function HomePage({ navigate }) {
         onViewAll={() => navigate("/browse?format=MOVIE")}
       />
 
+      <AdSlot html={siteConfig.nativeHtml || siteConfig.bannerTopHtml} />
+
       <SectionRow
         title="All-Time Popular"
         icon={Sparkles}
@@ -153,6 +158,8 @@ export default function HomePage({ navigate }) {
         onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=SCORE_DESC")}
       />
+
+      <AdSlot html={siteConfig.bannerFooterHtml} />
     </div>
   );
 }

@@ -1,9 +1,11 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { Heart } from "lucide-react";
 import Navbar from "./components/Navbar";
 import UpdateModal from "./components/UpdateModal";
 import HomePage from "./pages/HomePage";
 import { fetchUpdates } from "./lib/api";
 import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
+import { DEFAULT_SITE_CONFIG, SiteConfigContext } from "./lib/config";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -26,6 +28,7 @@ function PageLoader() {
 
 export default function App() {
   const [loc, setLoc] = useState(parseLocation);
+  const [siteConfig, setSiteConfig] = useState(DEFAULT_SITE_CONFIG);
   const [updates, setUpdates] = useState({ latestSha: "", commits: [] });
   const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
   const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
@@ -34,6 +37,35 @@ export default function App() {
     const onPop = () => setLoc(parseLocation());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (!cfg) return;
+        setSiteConfig(cfg);
+        if (cfg.headScript) {
+          const id = "ani3lix-ad-head";
+          if (!document.getElementById(id)) {
+            const container = document.createElement("div");
+            container.id = id;
+            const range = document.createRange();
+            range.selectNodeContents(document.head);
+            if (cfg.headScript.trim().startsWith("<")) {
+              container.appendChild(range.createContextualFragment(cfg.headScript));
+              document.head.appendChild(container);
+            } else {
+              const s = document.createElement("script");
+              s.id = id;
+              s.async = true;
+              s.src = cfg.headScript.trim();
+              document.head.appendChild(s);
+            }
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -74,6 +106,7 @@ export default function App() {
   const watchMatch = loc.path.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
 
   return (
+    <SiteConfigContext.Provider value={siteConfig}>
     <div className="relative min-h-screen bg-obsidian text-zinc-100 flex flex-col overflow-x-hidden">
       {/* Ambient backdrop glow for site-wide frosted glass refraction */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -126,11 +159,24 @@ export default function App() {
         </Suspense>
       </main>
 
-      <footer className="relative z-10 hidden md:block border-t border-white/10 py-6 text-center text-xs text-zinc-500">
-        Ani3Lix • Powered by{" "}
-        <span className="text-zinc-300 font-medium">Anivexa-API</span> &{" "}
-        <span className="text-zinc-300 font-medium">AniList</span>
+      <footer className="relative z-10 hidden md:flex items-center justify-center gap-3 border-t border-white/10 py-6 text-xs text-zinc-500">
+        <span>
+          Ani3Lix • Powered by{" "}
+          <span className="text-zinc-300 font-medium">Anivexa-API</span> &{" "}
+          <span className="text-zinc-300 font-medium">AniList</span>
+        </span>
+        {siteConfig.supportUrl && (
+          <a
+            href={siteConfig.supportUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-[11px] font-semibold text-violet-300 hover:text-white"
+          >
+            <Heart className="h-3 w-3 fill-current" /> Support Ani3Lix
+          </a>
+        )}
       </footer>
     </div>
+    </SiteConfigContext.Provider>
   );
 }

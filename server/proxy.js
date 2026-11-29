@@ -890,6 +890,17 @@ const server = http.createServer(async (req, res) => {
         anivexaApiUrl: ANIVEXA_API_URL || "in-process",
       });
     }
+    if (pathname === "/api/config") {
+      const adEnabled = process.env.AD_ENABLED !== "false";
+      return sendJson(res, 200, {
+        adEnabled,
+        bannerTopHtml: adEnabled ? process.env.AD_BANNER_TOP_HTML || "" : "",
+        bannerFooterHtml: adEnabled ? process.env.AD_BANNER_FOOTER_HTML || "" : "",
+        nativeHtml: adEnabled ? process.env.AD_NATIVE_HTML || "" : "",
+        headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
+        supportUrl: process.env.SUPPORT_URL || "",
+      });
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

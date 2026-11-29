@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Search, SlidersHorizontal, Loader2, Shuffle } from "lucide-react";
 import { searchAnime } from "../lib/api";
+import { useSiteConfig } from "../lib/config";
 import AnimeCard from "../components/AnimeCard";
+import AdSlot from "../components/AdSlot";
 
 const GENRES = [
   "Action",
@@ -28,6 +30,7 @@ const SORTS = [
 ];
 
 export default function BrowsePage({ queryParams, navigate }) {
+  const siteConfig = useSiteConfig();
   const [q, setQ] = useState(queryParams.get("q") || "");
   const [genre, setGenre] = useState(queryParams.get("genre") || "");
   const [format, setFormat] = useState(queryParams.get("format") || "");
@@ -245,6 +248,7 @@ export default function BrowsePage({ queryParams, navigate }) {
               </button>
             </div>
           )}
+          <AdSlot html={siteConfig.bannerFooterHtml || siteConfig.nativeHtml} />
         </>
       )}
     </div>

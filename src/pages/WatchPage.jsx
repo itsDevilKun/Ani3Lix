@@ -30,8 +30,10 @@ import {
   setPreferredProvider,
   toggleWatchlist,
 } from "../lib/storage";
+import { useSiteConfig } from "../lib/config";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
+import AdSlot from "../components/AdSlot";
 
 const EPISODES_PER_PAGE = 50;
 
@@ -58,6 +60,7 @@ function extractProvidersMap(epResponse) {
 }
 
 export default function WatchPage({ animeId, queryParams, navigate }) {
+  const siteConfig = useSiteConfig();
   const [anime, setAnime] = useState(null);
   const [mappings, setMappings] = useState(null);
   const [providersMap, setProvidersMap] = useState({});
@@ -697,6 +700,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             </div>
           </div>
         </section>
+      )}
+
+      {anime && (
+        <AdSlot html={siteConfig.bannerTopHtml || siteConfig.nativeHtml} />
       )}
 
       {anime?.relations?.edges?.filter((e) => e?.node?.type === "ANIME").length > 0 && (

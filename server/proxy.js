@@ -314,6 +314,51 @@ async function handleAniListSchedule(res) {
   sendJson(res, 200, payload);
 }
 
+async function handleUpdates(res) {
+  const cached = getCached("github:updates");
+  if (cached) return sendJson(res, 200, cached);
+
+  const envSha = process.env.RAILWAY_GIT_COMMIT_SHA || "";
+  try {
+    const upstream = await fetch(
+      "https://api.github.com/repos/itsDevilKun/Ani3Lix/commits?per_page=15",
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Ani3Lix-Server",
+        },
+      }
+    );
+    if (!upstream.ok) {
+      return sendJson(res, 200, {
+        latestSha: envSha || "unknown",
+        commits: [],
+      });
+    }
+    const raw = await upstream.json();
+    const commits = Array.isArray(raw)
+      ? raw.map((c) => ({
+          sha: c.sha,
+          shortSha: c.sha?.slice(0, 7),
+          message: String(c.commit?.message || "").split("\n")[0],
+          date: c.commit?.author?.date || c.commit?.committer?.date || null,
+          url: c.html_url,
+        }))
+      : [];
+    const payload = {
+      latestSha: envSha || commits[0]?.sha || "unknown",
+      commits,
+    };
+    setCached("github:updates", payload, 5 * 60_000);
+    sendJson(res, 200, payload);
+  } catch {
+    sendJson(res, 200, {
+      latestSha: envSha || "unknown",
+      commits: [],
+    });
+  }
+}
+
 async function handleAniSkip(malId, ep, res) {
   const cacheKey = `aniskip:${malId}:${ep}`;
   const cached = getCached(cacheKey);
@@ -784,6 +829,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/anilist/schedule") {
       return await handleAniListSchedule(res);
+    }
+    if (pathname === "/api/updates") {
+      return await handleUpdates(res);
     }
     const detailMatch = pathname.match(/^\/api\/anilist\/anime\/(\d+)$/);
     if (detailMatch) {

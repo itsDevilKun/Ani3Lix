@@ -2,7 +2,8 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import Navbar from "./components/Navbar";
 import UpdateModal from "./components/UpdateModal";
 import HomePage from "./pages/HomePage";
-import { hasUnseenUpdate, markUpdateSeen } from "./lib/changelog";
+import { fetchUpdates } from "./lib/api";
+import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -25,6 +26,7 @@ function PageLoader() {
 
 export default function App() {
   const [loc, setLoc] = useState(parseLocation);
+  const [updates, setUpdates] = useState({ latestSha: "", commits: [] });
   const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
   const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
 
@@ -32,6 +34,28 @@ export default function App() {
     const onPop = () => setLoc(parseLocation());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const check = () => {
+      fetchUpdates()
+        .then((data) => {
+          if (cancelled) return;
+          setUpdates(data);
+          if (isNewCommit(data.latestSha)) {
+            setUnseenUpdate(true);
+            setShowUpdateModal(true);
+          }
+        })
+        .catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 5 * 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, []);
 
   function navigate(to) {
@@ -42,7 +66,7 @@ export default function App() {
   }
 
   function handleCloseUpdates() {
-    markUpdateSeen();
+    markUpdateSeen(updates.latestSha);
     setUnseenUpdate(false);
     setShowUpdateModal(false);
   }
@@ -74,7 +98,12 @@ export default function App() {
         onOpenUpdates={() => setShowUpdateModal(true)}
       />
 
-      <UpdateModal open={showUpdateModal} onClose={handleCloseUpdates} />
+      <UpdateModal
+        open={showUpdateModal}
+        onClose={handleCloseUpdates}
+        commits={updates.commits}
+        latestSha={updates.latestSha}
+      />
 
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
         <Suspense fallback={<PageLoader />}>

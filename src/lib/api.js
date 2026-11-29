@@ -11,6 +11,7 @@ export const PROVIDER_META = {
   animedunya: { label: "AnimeDunya", badge: "HLS + Subs" },
   animeonsen: { label: "AnimeOnsen", badge: "Sub + Subs" },
   anipm: { label: "Ani.pm", badge: "Soft / Hard" },
+  animeheaven: { label: "AnimeHeaven", badge: "Multi" },
 };
 
 export function pickTitle(titleObj) {
@@ -76,7 +77,14 @@ export const REST_PROVIDERS = [
   "animedunya",
   "animeonsen",
   "anipm",
+  "animeheaven",
 ];
+
+export async function fetchUpdates() {
+  const res = await fetch("/api/updates");
+  if (!res.ok) return { latestSha: "", commits: [] };
+  return res.json();
+}
 
 export async function fetchEpisodes(id, providers = [], includeMap = true) {
   const base =

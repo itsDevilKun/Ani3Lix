@@ -1,4 +1,5 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
+const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
 export const APP_VERSION = "1.4.0";
 
@@ -45,10 +46,20 @@ export function hasUnseenUpdate() {
   }
 }
 
-export function markUpdateSeen() {
+export function markUpdateSeen(latestSha) {
   try {
     localStorage.setItem(SEEN_VERSION_KEY, APP_VERSION);
+    if (latestSha) localStorage.setItem(SEEN_SHA_KEY, latestSha);
   } catch {
     // ignore storage errors
+  }
+}
+
+export function isNewCommit(latestSha) {
+  if (!latestSha || latestSha === "unknown") return false;
+  try {
+    return localStorage.getItem(SEEN_SHA_KEY) !== latestSha;
+  } catch {
+    return false;
   }
 }

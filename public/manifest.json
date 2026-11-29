@@ -3,7 +3,8 @@
   "short_name": "Ani3Lix",
   "description": "Fast, ad-free anime streaming backed by Anivexa-API and AniList.",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "background_color": "#0a0b0f",
   "theme_color": "#0a0b0f",
   "icons": [

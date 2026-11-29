@@ -34,6 +34,40 @@ function formatTime(sec) {
   return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
+function parseVttTimestamp(ts) {
+  const m = String(ts).trim().match(/^(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})$/);
+  if (!m) return NaN;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2]);
+  const s = Number(m[3]);
+  const ms = Number(m[4]);
+  return h * 3600 + min * 60 + s + ms / 1000;
+}
+
+function parseVttCues(vttText) {
+  const blocks = String(vttText || "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split("\n").map((l) => l.trimEnd());
+    const timingIdx = lines.findIndex((l) => l.includes("-->"));
+    if (timingIdx === -1) continue;
+    const [rawStart, rawEnd] = lines[timingIdx].split("-->").map((s) => s.trim().split(/\s+/)[0]);
+    const start = parseVttTimestamp(rawStart);
+    const end = parseVttTimestamp(rawEnd);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const text = lines
+      .slice(timingIdx + 1)
+      .join("\n")
+      .replace(/<[^>]+>/g, "")
+      .trim();
+    if (text) cues.push({ start, end, text });
+  }
+  return cues;
+}
+
 export default function VideoPlayer({
   source,
   embed,
@@ -83,9 +117,11 @@ export default function VideoPlayer({
   const autoSkippedRef = useRef({ intro: false, outro: false });
 
   const vttSubtitles = subtitles;
-  const [activeSub, setActiveSub] = useState(() =>
-    vttSubtitles.findIndex((s) => s.isDefault)
-  );
+  const [activeSub, setActiveSub] = useState(() => {
+    const idx = vttSubtitles.findIndex((s) => s.isDefault);
+    return idx >= 0 ? idx : vttSubtitles.length > 0 ? 0 : -1;
+  });
+  const [cues, setCues] = useState([]);
 
   const useEmbed = !source && Boolean(embed?.url);
   const proxiedUrl = source
@@ -93,8 +129,30 @@ export default function VideoPlayer({
     : "";
 
   useEffect(() => {
-    setActiveSub(vttSubtitles.findIndex((s) => s.isDefault));
+    const idx = vttSubtitles.findIndex((s) => s.isDefault);
+    setActiveSub(idx >= 0 ? idx : vttSubtitles.length > 0 ? 0 : -1);
   }, [subtitles]);
+
+  // Fetch and parse active subtitle track for reliable cross-browser rendering
+  useEffect(() => {
+    const subObj = activeSub >= 0 ? vttSubtitles[activeSub] : null;
+    if (!subObj?.url || useEmbed) {
+      setCues([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(buildProxyStreamUrl(subObj.url))
+      .then((r) => (r.ok ? r.text() : ""))
+      .then((txt) => {
+        if (!cancelled) setCues(txt ? parseVttCues(txt) : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCues([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSub, vttSubtitles, useEmbed]);
 
   const scheduleHide = (isPlayingNow = playing) => {
     clearTimeout(hideTimerRef.current);
@@ -446,18 +504,38 @@ export default function VideoPlayer({
                 if (autoNext && hasNext) onNext?.();
               }}
               className="h-full w-full bg-black object-contain"
-            >
-              {vttSubtitles.map((sub, i) => (
-                <track
-                  key={`${sub.url}-${i}`}
-                  kind="subtitles"
-                  label={sub.label}
-                  srcLang={sub.lang}
-                  src={buildProxyStreamUrl(sub.url)}
-                  default={i === activeSub}
-                />
-              ))}
-            </video>
+            />
+
+            {/* Rendered HTML Subtitle Overlay */}
+            {cues.length > 0 && (() => {
+              const activeCues = cues.filter(
+                (c) => currentTime >= c.start && currentTime <= c.end
+              );
+              if (!activeCues.length) return null;
+              const fontSizeClass =
+                subSize === "sm"
+                  ? "text-xs sm:text-sm"
+                  : subSize === "lg"
+                  ? "text-base sm:text-xl"
+                  : "text-sm sm:text-base";
+              return (
+                <div
+                  className={`pointer-events-none absolute inset-x-4 z-25 flex flex-col items-center gap-1 text-center transition-all ${
+                    showControls || !playing ? "bottom-14 sm:bottom-16" : "bottom-3 sm:bottom-5"
+                  }`}
+                >
+                  {activeCues.map((c, idx) => (
+                    <span
+                      key={idx}
+                      className={`whitespace-pre-line rounded-md bg-black/75 px-2.5 py-1 font-semibold leading-snug text-white shadow-md ${fontSizeClass}`}
+                      style={{ textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}
+                    >
+                      {c.text}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* Tap / Double-Tap Gesture Layer */}
             <div onClick={handleStageClick} className="absolute inset-0 z-10" />

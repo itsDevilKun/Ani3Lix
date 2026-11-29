@@ -561,6 +561,14 @@ function convertAssToVtt(assText) {
   return cues.join("\n");
 }
 
+function convertSrtToVtt(srtText) {
+  const normalized = srtText
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+  return `WEBVTT\n\n${normalized.trim()}\n`;
+}
+
 function assertHttpUrl(raw) {
   const parsed = new URL(raw);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -643,6 +651,33 @@ async function handleStreamProxy(req, res, urlObj) {
       "Cache-Control": "public, max-age=3600",
     });
     return res.end(vtt);
+  }
+
+  const looksLikeSrt =
+    /\.srt(\?|$)/i.test(targetUrl) ||
+    /^\uFEFF?\d+\s*\r?\n\d{2}:\d{2}:\d{2},\d{3}\s*-->/.test(headText);
+
+  if (looksLikeSrt) {
+    const vtt = convertSrtToVtt(buf.toString("utf8"));
+    res.writeHead(200, {
+      "Content-Type": "text/vtt; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=3600",
+    });
+    return res.end(vtt);
+  }
+
+  const looksLikeVtt =
+    /\.vtt(\?|$)/i.test(targetUrl) ||
+    headText.startsWith("WEBVTT");
+
+  if (looksLikeVtt) {
+    res.writeHead(200, {
+      "Content-Type": "text/vtt; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=3600",
+    });
+    return res.end(buf);
   }
 
   const headers = {

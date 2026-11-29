@@ -54,6 +54,12 @@ export async function fetchAnimeDetail(id) {
   return res.json();
 }
 
+export async function fetchSchedule() {
+  const res = await fetch("/api/anilist/schedule");
+  if (!res.ok) throw new Error(`Failed to load schedule (${res.status})`);
+  return res.json();
+}
+
 export async function fetchMappings(id) {
   const res = await fetch(`/api/anivexa/map/${id}`);
   if (!res.ok) return null;

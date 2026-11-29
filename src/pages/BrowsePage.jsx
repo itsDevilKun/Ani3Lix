@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Search, SlidersHorizontal, Loader2 } from "lucide-react";
+import { Search, SlidersHorizontal, Loader2, Shuffle } from "lucide-react";
 import { searchAnime } from "../lib/api";
 import AnimeCard from "../components/AnimeCard";
 
@@ -39,6 +39,22 @@ export default function BrowsePage({ queryParams, navigate }) {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [pickingRandom, setPickingRandom] = useState(false);
+
+  async function handleRandom() {
+    setPickingRandom(true);
+    try {
+      const randomPage = Math.floor(Math.random() * 8) + 1;
+      const res = await searchAnime({ sort: "POPULARITY_DESC", page: randomPage, perPage: 20 });
+      const pool = res.media || [];
+      if (pool.length > 0) {
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        navigate(`/watch/${pick.id}`);
+      }
+    } finally {
+      setPickingRandom(false);
+    }
+  }
 
   useEffect(() => {
     setQ(queryParams.get("q") || "");
@@ -148,6 +164,16 @@ export default function BrowsePage({ queryParams, navigate }) {
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={handleRandom}
+              disabled={pickingRandom}
+              className="flex items-center gap-1.5 rounded-xl glass-pill-active px-3.5 py-2.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+            >
+              {pickingRandom ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shuffle className="h-3.5 w-3.5" />}
+              Surprise Me
+            </button>
           </div>
         </div>
 

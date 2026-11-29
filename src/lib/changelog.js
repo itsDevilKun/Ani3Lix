@@ -1,0 +1,54 @@
+const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
+
+export const APP_VERSION = "1.4.0";
+
+export const CHANGELOG = [
+  {
+    version: "1.4.0",
+    date: "2026-11-29",
+    title: "Schedule, Player Controls, Backup & What's New",
+    changes: [
+      { type: "Added", text: "Airing Schedule page (/schedule) with 7-day release calendar and countdowns." },
+      { type: "Added", text: "Seasons & Related Anime row on Watch pages for quick sequel/prequel switching." },
+      { type: "Added", text: "Auto-Skip Intro/Outro toggle, desktop Volume slider, S/M/L subtitle sizing, and mobile fullscreen landscape lock." },
+      { type: "Added", text: "Surprise Me random anime button in Browse and JSON Export/Import backup in Watchlist." },
+      { type: "Added", text: "What's New update notifications so you always see what changed after a deploy." },
+    ],
+  },
+  {
+    version: "1.3.0",
+    date: "2026-11-28",
+    title: "6 Liquid Glass Themes & Custom Player",
+    changes: [
+      { type: "Added", text: "6 Liquid Glass themes (Violet, Crimson, Ocean, Emerald, Sunset Gold, Sakura) with navbar switcher." },
+      { type: "Added", text: "Custom frosted-glass video player with double-tap seek, playback speed, and +85s Skip OP." },
+      { type: "Added", text: "AniSkip intro/outro detection, next-episode pre-fetch, and preferred-provider memory." },
+    ],
+  },
+  {
+    version: "1.2.0",
+    date: "2026-11-28",
+    title: "ASS Subtitles, PWA & Speed",
+    changes: [
+      { type: "Added", text: "On-the-fly .ass/.ssa to WebVTT subtitle conversion in the stream proxy." },
+      { type: "Added", text: "PWA manifest & icon for Add to Home Screen installation." },
+      { type: "Improved", text: "Progressive provider loading and route code-splitting for faster mobile startup." },
+    ],
+  },
+];
+
+export function hasUnseenUpdate() {
+  try {
+    return localStorage.getItem(SEEN_VERSION_KEY) !== APP_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+export function markUpdateSeen() {
+  try {
+    localStorage.setItem(SEEN_VERSION_KEY, APP_VERSION);
+  } catch {
+    // ignore storage errors
+  }
+}

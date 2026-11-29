@@ -1,6 +1,7 @@
 const WATCHLIST_KEY = "anivexa_watchlist_v1";
 const HISTORY_KEY = "anivexa_history_v1";
 const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
+const PLAYER_PREFS_KEY = "ani3lix_player_prefs_v1";
 
 function safeRead(key, fallback) {
   try {
@@ -84,5 +85,55 @@ export function setPreferredProvider(provider) {
     localStorage.setItem(PREFERRED_PROVIDER_KEY, provider);
   } catch {
     // ignore storage errors
+  }
+}
+
+export function getPlayerPrefs() {
+  return {
+    autoSkip: false,
+    volume: 1,
+    subSize: "md",
+    ...safeRead(PLAYER_PREFS_KEY, {}),
+  };
+}
+
+export function setPlayerPrefs(patch) {
+  const next = { ...getPlayerPrefs(), ...patch };
+  safeWrite(PLAYER_PREFS_KEY, next);
+  return next;
+}
+
+export function exportBackupData() {
+  return {
+    app: "Ani3Lix",
+    exportedAt: new Date().toISOString(),
+    watchlist: getWatchlist(),
+    history: getHistory(),
+    preferredProvider: getPreferredProvider(),
+    playerPrefs: getPlayerPrefs(),
+  };
+}
+
+export function importBackupData(data) {
+  if (!data || typeof data !== "object") {
+    throw new Error("Invalid backup file");
+  }
+  if (Array.isArray(data.watchlist)) {
+    const existing = getWatchlist();
+    const seen = new Set(data.watchlist.map((i) => Number(i.id)));
+    const merged = [...data.watchlist, ...existing.filter((i) => !seen.has(Number(i.id)))];
+    safeWrite(WATCHLIST_KEY, merged);
+  }
+  if (Array.isArray(data.history)) {
+    const existing = getHistory();
+    const seen = new Set(data.history.map((i) => Number(i.id)));
+    const merged = [...data.history, ...existing.filter((i) => !seen.has(Number(i.id)))].slice(0, 40);
+    safeWrite(HISTORY_KEY, merged);
+  }
+  if (typeof data.preferredProvider === "string" && data.preferredProvider) {
+    setPreferredProvider(data.preferredProvider);
+  }
+  if (data.playerPrefs && typeof data.playerPrefs === "object") {
+    setPlayerPrefs(data.playerPrefs);
   }
 }

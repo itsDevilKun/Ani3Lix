@@ -20,6 +20,7 @@ import {
   MonitorPlay,
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
+import { getPlayerPrefs, setPlayerPrefs } from "../lib/storage";
 
 function formatTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -68,13 +69,18 @@ export default function VideoPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
+  const initialPrefs = useRef(getPlayerPrefs()).current;
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(initialPrefs.volume ?? 1);
+  const [autoSkip, setAutoSkip] = useState(Boolean(initialPrefs.autoSkip));
+  const [subSize, setSubSize] = useState(initialPrefs.subSize || "md");
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [seekToast, setSeekToast] = useState(null);
   const [usedOpSkip, setUsedOpSkip] = useState(false);
+  const autoSkippedRef = useRef({ intro: false, outro: false });
 
   const vttSubtitles = subtitles;
   const [activeSub, setActiveSub] = useState(() =>
@@ -103,7 +109,13 @@ export default function VideoPlayer({
 
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      if (!fs) {
+        try {
+          screen.orientation?.unlock?.();
+        } catch {}
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
@@ -122,6 +134,8 @@ export default function VideoPlayer({
     setDuration(0);
     setBufferedEnd(0);
     setUsedOpSkip(false);
+    autoSkippedRef.current = { intro: false, outro: false };
+    video.volume = volume;
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -268,9 +282,11 @@ export default function VideoPlayer({
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     } else if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {
-        video?.webkitEnterFullscreen?.();
-      });
+      el.requestFullscreen()
+        .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
+        .catch(() => {
+          video?.webkitEnterFullscreen?.();
+        });
     } else if (video?.webkitEnterFullscreen) {
       video.webkitEnterFullscreen();
     }
@@ -339,8 +355,11 @@ export default function VideoPlayer({
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
 
+  const subSizeCss = subSize === "sm" ? "0.9rem" : subSize === "lg" ? "1.45rem" : "1.15rem";
+
   return (
     <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/15 bg-black shadow-2xl">
+      <style>{`video::cue { font-size: ${subSizeCss}; background: rgba(0,0,0,0.65); color: #fff; }`}</style>
       <div
         ref={containerRef}
         onMouseMove={revealControls}
@@ -397,6 +416,29 @@ export default function VideoPlayer({
                 const d = e.currentTarget.duration;
                 setCurrentTime(t);
                 if (Number.isFinite(d) && d > 0) setDuration(d);
+                if (autoSkip) {
+                  if (
+                    intro &&
+                    Number.isFinite(intro.start) &&
+                    Number.isFinite(intro.end) &&
+                    t >= intro.start &&
+                    t < intro.end - 1 &&
+                    !autoSkippedRef.current.intro
+                  ) {
+                    autoSkippedRef.current.intro = true;
+                    e.currentTarget.currentTime = intro.end;
+                  } else if (
+                    outro &&
+                    Number.isFinite(outro.start) &&
+                    Number.isFinite(outro.end) &&
+                    t >= outro.start &&
+                    t < outro.end - 1 &&
+                    !autoSkippedRef.current.outro
+                  ) {
+                    autoSkippedRef.current.outro = true;
+                    e.currentTarget.currentTime = outro.end;
+                  }
+                }
                 onProgress?.(t, d);
               }}
               onEnded={() => {
@@ -566,6 +608,46 @@ export default function VideoPlayer({
                           </select>
                         </div>
                       )}
+
+                      <div>
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Subtitle Size
+                        </p>
+                        <div className="flex gap-1">
+                          {[
+                            { id: "sm", label: "S" },
+                            { id: "md", label: "M" },
+                            { id: "lg", label: "L" },
+                          ].map((sz) => (
+                            <button
+                              key={sz.id}
+                              onClick={() => {
+                                setSubSize(sz.id);
+                                setPlayerPrefs({ subSize: sz.id });
+                              }}
+                              className={`flex-1 rounded-full py-1 text-[11px] font-semibold ${
+                                subSize === sz.id ? "glass-pill-active text-white" : "glass-pill text-zinc-200"
+                              }`}
+                            >
+                              {sz.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center justify-between pt-1 text-[11px] font-semibold text-zinc-200 select-none">
+                        <span>Auto-Skip Intro/Outro</span>
+                        <input
+                          type="checkbox"
+                          checked={autoSkip}
+                          onChange={(e) => {
+                            const val = e.target.checked;
+                            setAutoSkip(val);
+                            setPlayerPrefs({ autoSkip: val });
+                          }}
+                          className="accent-violet-600 rounded"
+                        />
+                      </label>
                     </div>
                   )}
                 </div>
@@ -668,8 +750,27 @@ export default function VideoPlayer({
                 <div className="flex items-center justify-between text-xs text-zinc-200">
                   <div className="flex items-center gap-2.5">
                     <button onClick={toggleMute} className="hover:text-white">
-                      {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                      {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                     </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={muted ? 0 : volume}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setVolume(v);
+                        setPlayerPrefs({ volume: v });
+                        if (videoRef.current) {
+                          videoRef.current.volume = v;
+                          videoRef.current.muted = v === 0;
+                        }
+                        setMuted(v === 0);
+                      }}
+                      aria-label="Volume"
+                      className="hidden sm:block w-16 h-1 accent-violet-500 cursor-pointer"
+                    />
                     <span className="font-medium tabular-nums text-[11px] sm:text-xs">
                       {formatTime(currentTime)} <span className="text-zinc-400">/ {formatTime(duration)}</span>
                     </span>

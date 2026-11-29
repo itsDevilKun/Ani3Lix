@@ -268,6 +268,52 @@ async function handleAniListDetail(id, res) {
   sendJson(res, 200, data.Media);
 }
 
+async function handleAniListSchedule(res) {
+  const cached = getCached("anilist:schedule");
+  if (cached) return sendJson(res, 200, cached);
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const start = nowSec - 12 * 3600;
+  const end = nowSec + 7 * 86400;
+
+  const query = `
+    query ($page: Int, $start: Int, $end: Int) {
+      Page(page: $page, perPage: 50) {
+        airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
+          id
+          airingAt
+          timeUntilAiring
+          episode
+          media {
+            id
+            idMal
+            title { romaji english native }
+            coverImage { large extraLarge }
+            format
+            episodes
+            averageScore
+            isAdult
+          }
+        }
+      }
+    }
+  `;
+
+  const [p1, p2] = await Promise.all([
+    queryAniList(query, { page: 1, start, end }),
+    queryAniList(query, { page: 2, start, end }).catch(() => ({ Page: { airingSchedules: [] } })),
+  ]);
+
+  const combined = [
+    ...(p1?.Page?.airingSchedules ?? []),
+    ...(p2?.Page?.airingSchedules ?? []),
+  ].filter((item) => item?.media && !item.media.isAdult);
+
+  const payload = { schedules: combined, generatedAt: Date.now() };
+  setCached("anilist:schedule", payload, 10 * 60_000);
+  sendJson(res, 200, payload);
+}
+
 async function handleAniSkip(malId, ep, res) {
   const cacheKey = `aniskip:${malId}:${ep}`;
   const cached = getCached(cacheKey);
@@ -735,6 +781,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/anilist/search") {
       return await handleAniListSearch(urlObj, res);
+    }
+    if (pathname === "/api/anilist/schedule") {
+      return await handleAniListSchedule(res);
     }
     const detailMatch = pathname.match(/^\/api\/anilist\/anime\/(\d+)$/);
     if (detailMatch) {

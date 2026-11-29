@@ -1,8 +1,11 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import Navbar from "./components/Navbar";
+import UpdateModal from "./components/UpdateModal";
 import HomePage from "./pages/HomePage";
+import { hasUnseenUpdate, markUpdateSeen } from "./lib/changelog";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
+const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const MyListPage = lazy(() => import("./pages/MyListPage"));
 
@@ -22,6 +25,8 @@ function PageLoader() {
 
 export default function App() {
   const [loc, setLoc] = useState(parseLocation);
+  const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
+  const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
 
   useEffect(() => {
     const onPop = () => setLoc(parseLocation());
@@ -34,6 +39,12 @@ export default function App() {
     window.history.pushState({}, "", to);
     setLoc(parseLocation());
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleCloseUpdates() {
+    markUpdateSeen();
+    setUnseenUpdate(false);
+    setShowUpdateModal(false);
   }
 
   const watchMatch = loc.path.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
@@ -56,7 +67,14 @@ export default function App() {
         />
       </div>
 
-      <Navbar route={loc.path} navigate={navigate} />
+      <Navbar
+        route={loc.path}
+        navigate={navigate}
+        hasUnseenUpdate={unseenUpdate}
+        onOpenUpdates={() => setShowUpdateModal(true)}
+      />
+
+      <UpdateModal open={showUpdateModal} onClose={handleCloseUpdates} />
 
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
         <Suspense fallback={<PageLoader />}>
@@ -69,6 +87,8 @@ export default function App() {
             />
           ) : loc.path === "/browse" ? (
             <BrowsePage queryParams={loc.search} navigate={navigate} />
+          ) : loc.path === "/schedule" ? (
+            <SchedulePage navigate={navigate} />
           ) : loc.path === "/mylist" ? (
             <MyListPage navigate={navigate} />
           ) : (

@@ -698,6 +698,26 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
         </section>
       )}
 
+      {anime?.relations?.edges?.filter((e) => e?.node?.type === "ANIME").length > 0 && (
+        <section className="space-y-3">
+          <h3 className="text-base sm:text-lg font-bold text-white">Seasons & Related</h3>
+          <div className="flex gap-3 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 md:grid-cols-5">
+            {anime.relations.edges
+              .filter((e) => e?.node?.type === "ANIME")
+              .slice(0, 10)
+              .map((edge) => (
+                <div key={`${edge.relationType}-${edge.node.id}`} className="w-[136px] shrink-0 snap-start sm:w-auto">
+                  <AnimeCard
+                    anime={edge.node}
+                    subtitle={edge.relationType?.replace(/_/g, " ")}
+                    onClick={() => navigate(`/watch/${edge.node.id}`)}
+                  />
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
       {anime?.recommendations?.nodes?.length > 0 && (
         <section className="space-y-3">
           <h3 className="text-base sm:text-lg font-bold text-white">Recommended Next</h3>

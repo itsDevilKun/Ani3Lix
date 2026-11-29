@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Flame, Compass, Bookmark, Play, X, Palette, Check } from "lucide-react";
+import { Search, Flame, Compass, Bookmark, Play, X, Palette, Check, Calendar, Bell } from "lucide-react";
 import { searchAnime, pickTitle } from "../lib/api";
 import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
 
-export default function Navbar({ route, navigate }) {
+export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -57,6 +57,7 @@ export default function Navbar({ route, navigate }) {
   const navItems = [
     { path: "/", label: "Home", icon: Flame },
     { path: "/browse", label: "Catalog", icon: Compass },
+    { path: "/schedule", label: "Schedule", icon: Calendar },
     { path: "/mylist", label: "Watchlist", icon: Bookmark },
   ];
 
@@ -175,6 +176,20 @@ export default function Navbar({ route, navigate }) {
                 </div>
               )}
             </form>
+
+            {/* What's New / Updates Bell */}
+            <button
+              type="button"
+              onClick={onOpenUpdates}
+              aria-label="What's New"
+              title="What's New"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
+            >
+              <Bell className="h-4 w-4" />
+              {hasUnseenUpdate && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-400 ring-2 ring-obsidian" />
+              )}
+            </button>
 
             {/* Theme Picker */}
             <div className="relative shrink-0" ref={themeRef}>

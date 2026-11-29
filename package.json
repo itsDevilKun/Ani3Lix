@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -n proxy,web -c cyan,magenta \"node server/proxy.js\" \"vite\"",
     "dev:all": "concurrently -n proxy,web -c cyan,magenta \"node server/proxy.js\" \"vite\"",
+    "sync:api": "node scripts/sync-api.mjs",
     "build": "vite build",
     "start": "node server/proxy.js",
     "preview": "vite preview"

@@ -494,7 +494,7 @@ export default function VideoPlayer({
                   {showSettings && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute right-0 top-full mt-2 w-52 rounded-2xl glass-panel p-3 text-xs space-y-3 z-40"
+                      className="absolute right-0 top-full mt-2 w-52 rounded-2xl glass-menu p-3 text-xs space-y-3 z-40"
                     >
                       {levels.length > 0 && (
                         <div>

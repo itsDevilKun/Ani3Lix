@@ -125,7 +125,7 @@ export default function Navbar({ route, navigate }) {
               )}
 
               {openDropdown && (
-                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl glass-panel">
+                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl glass-menu">
                   {searching ? (
                     <div className="p-4 text-center text-xs text-zinc-300">Searching...</div>
                   ) : results.length === 0 ? (
@@ -189,7 +189,7 @@ export default function Navbar({ route, navigate }) {
               </button>
 
               {openThemeMenu && (
-                <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-2xl glass-panel p-2 z-50">
+                <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-2xl glass-menu p-2 z-50">
                   <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     Theme
                   </p>

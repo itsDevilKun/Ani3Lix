@@ -11,12 +11,17 @@ import {
   Layers,
   Film,
   X,
+  Clock,
+  LayoutGrid,
+  List,
+  Users,
 } from "lucide-react";
 import {
   PROVIDER_META,
   FAST_PROVIDERS,
   REST_PROVIDERS,
   fetchAnimeDetail,
+  fetchAniZip,
   fetchEpisodes,
   fetchWatchSources,
   prefetchWatchSources,
@@ -27,7 +32,9 @@ import {
 import {
   getHistory,
   getPreferredProvider,
+  getWatchedEpisodes,
   isInWatchlist,
+  markEpisodeWatched,
   saveWatchProgress,
   setPreferredProvider,
   toggleWatchlist,
@@ -37,8 +44,20 @@ import { pushEpisodeProgressToAniList } from "../lib/anilistSync";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
+import CommentsSection from "../components/CommentsSection";
 
 const EPISODES_PER_PAGE = 50;
+
+function formatAiringCountdown(airingAt) {
+  const diff = Number(airingAt) - Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(diff) || diff <= 0) return "Airing soon";
+  const d = Math.floor(diff / 86400);
+  const h = Math.floor((diff % 86400) / 3600);
+  const m = Math.floor((diff % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
 
 function stripHtml(text = "") {
   return text.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
@@ -81,6 +100,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [useEmbedIdx, setUseEmbedIdx] = useState(-1);
 
   const [autoNext, setAutoNext] = useState(true);
+  const [theaterMode, setTheaterMode] = useState(false);
+  const [epViewMode, setEpViewMode] = useState("grid");
+  const [epMeta, setEpMeta] = useState({});
+  const [watchedEps, setWatchedEps] = useState(() => getWatchedEpisodes(animeId));
   const [epFilter, setEpFilter] = useState("");
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
@@ -105,12 +128,18 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     setEpLoading(true);
     setEpError(null);
     setBookmarked(isInWatchlist(animeId));
+    setWatchedEps(getWatchedEpisodes(animeId));
+    setEpMeta({});
 
     fetchAnimeDetail(animeId)
       .then((detail) => {
         if (!cancelled) setAnime(detail);
       })
       .catch(() => {});
+
+    fetchAniZip(animeId).then((res) => {
+      if (!cancelled) setEpMeta(res?.episodes || {});
+    });
 
     const reqProvider = queryParams.get("provider");
     const savedProvider = getPreferredProvider();
@@ -333,6 +362,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     const epKey = `${anime.id}:${selectedEp.number}`;
     if (time >= 20 && syncedEpRef.current !== epKey) {
       syncedEpRef.current = epKey;
+      setWatchedEps(markEpisodeWatched(anime.id, selectedEp.number));
       pushEpisodeProgressToAniList(anime.id, selectedEp.number);
     }
   }
@@ -348,7 +378,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     <div className="space-y-5 sm:space-y-8">
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
         {/* Player & Controls */}
-        <div className="space-y-3 sm:space-y-4 lg:col-span-8">
+        <div className={`space-y-3 sm:space-y-4 ${theaterMode ? "lg:col-span-12" : "lg:col-span-8"}`}>
           <VideoPlayer
             source={activeSource}
             embed={activeEmbed}
@@ -358,10 +388,13 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             outro={watchData?.outro || aniSkip.outro}
             hasPrev={hasPrev}
             hasNext={hasNext}
+            nextEpisodeNumber={hasNext ? currentEpisodes[epIndex + 1]?.number : null}
             onPrev={() => hasPrev && setSelectedEp(currentEpisodes[epIndex - 1])}
             onNext={() => hasNext && setSelectedEp(currentEpisodes[epIndex + 1])}
             autoNext={autoNext}
             onToggleAutoNext={setAutoNext}
+            theaterMode={theaterMode}
+            onToggleTheater={() => setTheaterMode((v) => !v)}
             initialTime={
               savedHistory && Number(savedHistory.episodeNumber) === Number(selectedEp?.number)
                 ? savedHistory.progressSeconds || 0
@@ -514,22 +547,52 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
         </div>
 
         {/* Episode List */}
-        <aside className="flex flex-col rounded-2xl glass-panel p-3.5 sm:p-4 lg:col-span-4 lg:max-h-[680px]">
+        <aside
+          className={`flex flex-col rounded-2xl glass-panel p-3.5 sm:p-4 ${
+            theaterMode ? "lg:col-span-12 lg:max-h-[420px]" : "lg:col-span-4 lg:max-h-[680px]"
+          }`}
+        >
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-200">
               Episodes ({currentEpisodes.length})
             </h2>
-            <input
-              type="text"
-              value={epFilter}
-              onChange={(e) => {
-                setEpFilter(e.target.value);
-                setEpPage(0);
-              }}
-              placeholder="Jump to ep..."
-              className="w-24 sm:w-28 rounded-lg border border-white/10 bg-obsidian px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500/60"
-            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEpViewMode((m) => (m === "grid" ? "list" : "grid"))}
+                title={epViewMode === "grid" ? "Switch to detailed list" : "Switch to compact grid"}
+                className="rounded-lg glass-pill p-1.5 text-zinc-300 hover:text-white"
+              >
+                {epViewMode === "grid" ? (
+                  <List className="h-3.5 w-3.5" />
+                ) : (
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <input
+                type="text"
+                value={epFilter}
+                onChange={(e) => {
+                  setEpFilter(e.target.value);
+                  setEpPage(0);
+                }}
+                placeholder="Jump to ep..."
+                className="w-24 sm:w-28 rounded-lg border border-white/10 bg-obsidian px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500/60"
+              />
+            </div>
           </div>
+
+          {anime?.nextAiringEpisode && (
+            <div className="mb-2.5 flex items-center justify-between rounded-xl border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-[11px]">
+              <span className="flex items-center gap-1.5 font-semibold text-violet-200">
+                <Clock className="h-3.5 w-3.5 text-violet-400" />
+                Ep {anime.nextAiringEpisode.episode} airing
+              </span>
+              <span className="font-bold text-amber-300">
+                in {formatAiringCountdown(anime.nextAiringEpisode.airingAt)}
+              </span>
+            </div>
+          )}
 
           {totalPages > 1 && (
             <div className="mb-2.5 flex gap-1 overflow-x-auto no-scrollbar sm:flex-wrap">
@@ -562,22 +625,72 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
               </div>
             ) : pagedEpisodes.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500">No episodes found.</div>
-            ) : (
-              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6 lg:grid-cols-4">
+            ) : epViewMode === "list" ? (
+              <div className="space-y-1.5">
                 {pagedEpisodes.map((ep) => {
                   const active = Number(selectedEp?.number) === Number(ep.number);
+                  const watched = watchedEps.includes(Number(ep.number));
+                  const meta = epMeta[String(ep.number)];
+                  const epTitle = meta?.title || ep.title || `Episode ${ep.number}`;
                   return (
                     <button
                       key={`${ep.id}-${ep.number}`}
                       onClick={() => setSelectedEp(ep)}
-                      title={ep.title || `Episode ${ep.number}`}
-                      className={`flex items-center justify-center rounded-xl py-2 text-xs font-bold transition ${
+                      className={`flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition ${
                         active
                           ? "glass-pill-active text-white"
+                          : watched
+                          ? "glass-pill opacity-60 text-zinc-300 hover:opacity-100"
+                          : "glass-pill text-zinc-200"
+                      }`}
+                    >
+                      {meta?.image ? (
+                        <img
+                          src={meta.image}
+                          alt={epTitle}
+                          loading="lazy"
+                          className="h-11 w-20 shrink-0 rounded-lg object-cover bg-zinc-900"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg bg-black/40 text-xs font-bold">
+                          EP {ep.number}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold">
+                          {ep.number}. {epTitle}
+                        </p>
+                        {watched && !active && (
+                          <p className="text-[10px] text-emerald-400 font-semibold">Watched</p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6 lg:grid-cols-4">
+                {pagedEpisodes.map((ep) => {
+                  const active = Number(selectedEp?.number) === Number(ep.number);
+                  const watched = watchedEps.includes(Number(ep.number));
+                  const meta = epMeta[String(ep.number)];
+                  return (
+                    <button
+                      key={`${ep.id}-${ep.number}`}
+                      onClick={() => setSelectedEp(ep)}
+                      title={meta?.title || ep.title || `Episode ${ep.number}`}
+                      className={`relative flex items-center justify-center rounded-xl py-2 text-xs font-bold transition ${
+                        active
+                          ? "glass-pill-active text-white"
+                          : watched
+                          ? "glass-pill opacity-55 text-zinc-300 hover:opacity-100"
                           : "glass-pill text-zinc-200"
                       }`}
                     >
                       {ep.number}
+                      {watched && !active && (
+                        <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      )}
                     </button>
                   );
                 })}
@@ -737,6 +850,65 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       {anime && (
         <AdSlot html={siteConfig.bannerTopHtml || siteConfig.nativeHtml} />
       )}
+
+      {anime?.characters?.edges?.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="flex items-center gap-2 text-base sm:text-lg font-bold text-white">
+            <Users className="h-4 w-4 sm:h-5 sm:w-5 text-violet-400" />
+            Characters & Voice Actors
+          </h3>
+          <div className="flex gap-3 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {anime.characters.edges.map((edge, idx) => {
+              const char = edge.node;
+              const va = edge.voiceActors?.[0];
+              if (!char) return null;
+              return (
+                <div
+                  key={`${char.id}-${idx}`}
+                  className="flex w-[250px] shrink-0 snap-start sm:w-auto items-center justify-between gap-2 rounded-2xl glass-panel p-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={char.image?.medium || char.image?.large}
+                      alt={char.name?.full}
+                      loading="lazy"
+                      className="h-12 w-10 shrink-0 rounded-lg object-cover bg-zinc-900"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-white">{char.name?.full}</p>
+                      <p className="text-[10px] text-zinc-400 capitalize">
+                        {edge.role?.toLowerCase()}
+                      </p>
+                    </div>
+                  </div>
+                  {va && (
+                    <div className="flex items-center gap-2 min-w-0 text-right">
+                      <div className="min-w-0 hidden sm:block">
+                        <p className="truncate text-[11px] font-medium text-zinc-200">
+                          {va.name?.full}
+                        </p>
+                        <p className="text-[10px] text-zinc-500">JP</p>
+                      </div>
+                      <img
+                        src={va.image?.medium}
+                        alt={va.name?.full}
+                        loading="lazy"
+                        className="h-12 w-10 shrink-0 rounded-lg object-cover bg-zinc-900"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <CommentsSection
+        animeId={animeId}
+        episodeNumber={selectedEp?.number || 1}
+        animeTitle={anime ? pickTitle(anime.title) : ""}
+      />
 
       {anime?.relations?.edges?.filter((e) => e?.node?.type === "ANIME").length > 0 && (
         <section className="space-y-3">

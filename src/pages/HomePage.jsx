@@ -48,6 +48,7 @@ export default function HomePage({ navigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [history, setHistory] = useState([]);
+  const [rankTab, setRankTab] = useState("topAiring");
 
   useEffect(() => {
     setHistory(getHistory());
@@ -166,13 +167,40 @@ export default function HomePage({ navigate }) {
         onViewAll={() => navigate("/browse?sort=POPULARITY_DESC")}
       />
 
-      <SectionRow
-        title="Top Rated"
-        icon={Trophy}
-        items={data?.topRated}
-        onSelect={(a) => navigate(`/watch/${a.id}`)}
-        onViewAll={() => navigate("/browse?sort=SCORE_DESC")}
-      />
+      {/* Tabbed Rankings: Top Airing / Upcoming / Top Rated */}
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base sm:text-xl font-bold tracking-tight text-white">
+            <Trophy className="h-4 w-4 sm:h-5 sm:w-5 text-violet-500" />
+            Rankings
+          </h2>
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: "topAiring", label: "Top Airing" },
+              { id: "upcoming", label: "Upcoming" },
+              { id: "topRated", label: "Top Rated" },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setRankTab(t.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  rankTab === t.id ? "glass-pill-active text-white" : "glass-pill text-zinc-300"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex gap-3 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
+          {(data?.[rankTab] || []).slice(0, 12).map((anime) => (
+            <div key={anime.id} className="w-[136px] shrink-0 snap-start sm:w-auto">
+              <AnimeCard anime={anime} onClick={() => navigate(`/watch/${anime.id}`)} />
+            </div>
+          ))}
+        </div>
+      </section>
 
       <AdSlot html={siteConfig.bannerFooterHtml} />
     </div>

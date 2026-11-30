@@ -149,6 +149,16 @@ async function handleAniListHome(res) {
           ${MEDIA_CARD_FIELDS}
         }
       }
+      topAiring: Page(page: 1, perPage: 12) {
+        media(type: ANIME, status: RELEASING, sort: SCORE_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
+      upcoming: Page(page: 1, perPage: 12) {
+        media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) {
+          ${MEDIA_CARD_FIELDS}
+        }
+      }
       popular: Page(page: 1, perPage: 16) {
         media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
           ${MEDIA_CARD_FIELDS}
@@ -185,6 +195,8 @@ async function handleAniListHome(res) {
     trending: data.trending?.media ?? [],
     seasonal: data.season?.media ?? [],
     movies: data.movies?.media ?? [],
+    topAiring: data.topAiring?.media ?? [],
+    upcoming: data.upcoming?.media ?? [],
     popular: data.popular?.media ?? [],
     topRated: data.topRated?.media ?? [],
   };
@@ -197,11 +209,15 @@ async function handleAniListSearch(urlObj, res) {
   const genre = urlObj.searchParams.get("genre")?.trim() || undefined;
   const format = urlObj.searchParams.get("format")?.trim() || undefined;
   const status = urlObj.searchParams.get("status")?.trim() || undefined;
+  const season = urlObj.searchParams.get("season")?.trim() || undefined;
+  const seasonYearParam = urlObj.searchParams.get("year")?.trim();
+  const seasonYear = seasonYearParam ? Number(seasonYearParam) : undefined;
+  const country = urlObj.searchParams.get("country")?.trim() || undefined;
   const sortParam = urlObj.searchParams.get("sort")?.trim() || (q ? "SEARCH_MATCH" : "TRENDING_DESC");
   const page = Math.max(1, Number(urlObj.searchParams.get("page")) || 1);
   const perPage = Math.min(30, Math.max(1, Number(urlObj.searchParams.get("perPage")) || 24));
 
-  const cacheKey = `anilist:search:${JSON.stringify({ q, genre, format, status, sortParam, page, perPage })}`;
+  const cacheKey = `anilist:search:${JSON.stringify({ q, genre, format, status, season, seasonYear, country, sortParam, page, perPage })}`;
   const cached = getCached(cacheKey);
   if (cached) return sendJson(res, 200, cached);
 
@@ -213,6 +229,9 @@ async function handleAniListSearch(urlObj, res) {
       $genre: String,
       $format: MediaFormat,
       $status: MediaStatus,
+      $season: MediaSeason,
+      $seasonYear: Int,
+      $country: CountryCode,
       $sort: [MediaSort]
     ) {
       Page(page: $page, perPage: $perPage) {
@@ -229,6 +248,9 @@ async function handleAniListSearch(urlObj, res) {
           genre: $genre,
           format: $format,
           status: $status,
+          season: $season,
+          seasonYear: $seasonYear,
+          countryOfOrigin: $country,
           sort: $sort
         ) {
           ${MEDIA_CARD_FIELDS}
@@ -244,6 +266,9 @@ async function handleAniListSearch(urlObj, res) {
     genre,
     format,
     status,
+    season,
+    seasonYear,
+    country,
     sort: [sortParam],
   });
 
@@ -270,6 +295,21 @@ async function handleAniListDetail(id, res) {
         trailer { id site thumbnail }
         studios(isMain: true) {
           nodes { id name }
+        }
+        characters(page: 1, perPage: 12, sort: [ROLE, RELEVANCE]) {
+          edges {
+            role
+            node {
+              id
+              name { full }
+              image { medium large }
+            }
+            voiceActors(language: JAPANESE, sort: RELEVANCE) {
+              id
+              name { full }
+              image { medium }
+            }
+          }
         }
         relations {
           edges {
@@ -300,6 +340,39 @@ async function handleAniListDetail(id, res) {
 
   setCached(cacheKey, data.Media, 15 * 60_000);
   sendJson(res, 200, data.Media);
+}
+
+async function handleAniZip(id, res) {
+  const cacheKey = `anizip:${id}`;
+  const cached = getCached(cacheKey);
+  if (cached) return sendJson(res, 200, cached);
+
+  try {
+    const upstream = await fetch(`https://api.ani.zip/mappings?anilist_id=${id}`, {
+      headers: { Accept: "application/json", "User-Agent": DEFAULT_UA },
+    });
+    if (!upstream.ok) {
+      return sendJson(res, 200, { episodes: {} });
+    }
+    const json = await upstream.json();
+    const rawEps = json?.episodes || {};
+    const episodes = {};
+    for (const [k, ep] of Object.entries(rawEps)) {
+      if (!ep || typeof ep !== "object") continue;
+      episodes[k] = {
+        title: ep.title?.en || ep.title?.["x-jat"] || ep.title?.ja || "",
+        image: ep.image || "",
+        overview: ep.overview || "",
+        airdate: ep.airDate || ep.airdate || "",
+        length: ep.length || null,
+      };
+    }
+    const payload = { episodes };
+    setCached(cacheKey, payload, 30 * 60_000);
+    sendJson(res, 200, payload);
+  } catch {
+    sendJson(res, 200, { episodes: {} });
+  }
 }
 
 async function handleAniListSchedule(res) {
@@ -900,6 +973,11 @@ const server = http.createServer(async (req, res) => {
         headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
         supportUrl: process.env.SUPPORT_URL || "",
         anilistClientId: process.env.ANILIST_CLIENT_ID || "",
+        disqusShortname: process.env.DISQUS_SHORTNAME || "",
+        giscusRepo: process.env.GISCUS_REPO || "",
+        giscusRepoId: process.env.GISCUS_REPO_ID || "",
+        giscusCategory: process.env.GISCUS_CATEGORY || "",
+        giscusCategoryId: process.env.GISCUS_CATEGORY_ID || "",
       });
     }
     if (pathname === "/api/anilist/home") {
@@ -942,6 +1020,10 @@ const server = http.createServer(async (req, res) => {
     const detailMatch = pathname.match(/^\/api\/anilist\/anime\/(\d+)$/);
     if (detailMatch) {
       return await handleAniListDetail(detailMatch[1], res);
+    }
+    const anizipMatch = pathname.match(/^\/api\/anizip\/(\d+)$/);
+    if (anizipMatch) {
+      return await handleAniZip(anizipMatch[1], res);
     }
     const skipMatch = pathname.match(/^\/api\/aniskip\/(\d+)\/(\d+(?:\.\d+)?)$/);
     if (skipMatch) {

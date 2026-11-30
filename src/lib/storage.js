@@ -2,6 +2,7 @@ const WATCHLIST_KEY = "anivexa_watchlist_v1";
 const HISTORY_KEY = "anivexa_history_v1";
 const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
 const PLAYER_PREFS_KEY = "ani3lix_player_prefs_v1";
+const WATCHED_EPS_KEY = "ani3lix_watched_eps_v1";
 
 function safeRead(key, fallback) {
   try {
@@ -100,6 +101,25 @@ export function getPlayerPrefs() {
 export function setPlayerPrefs(patch) {
   const next = { ...getPlayerPrefs(), ...patch };
   safeWrite(PLAYER_PREFS_KEY, next);
+  return next;
+}
+
+export function getWatchedEpisodes(animeId) {
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  const list = all[String(animeId)];
+  return Array.isArray(list) ? list : [];
+}
+
+export function markEpisodeWatched(animeId, epNumber) {
+  const key = String(animeId);
+  const num = Number(epNumber);
+  if (!Number.isFinite(num)) return [];
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  const current = Array.isArray(all[key]) ? all[key] : [];
+  if (current.includes(num)) return current;
+  const next = [...current, num];
+  all[key] = next;
+  safeWrite(WATCHED_EPS_KEY, all);
   return next;
 }
 

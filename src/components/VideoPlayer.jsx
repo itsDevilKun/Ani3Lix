@@ -18,6 +18,7 @@ import {
   Captions,
   FastForward,
   MonitorPlay,
+  RectangleHorizontal,
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
 import { getPlayerPrefs, setPlayerPrefs } from "../lib/storage";
@@ -77,10 +78,13 @@ export default function VideoPlayer({
   outro,
   hasPrev,
   hasNext,
+  nextEpisodeNumber,
   onPrev,
   onNext,
   autoNext,
   onToggleAutoNext,
+  theaterMode = false,
+  onToggleTheater,
   initialTime = 0,
   onProgress,
   onSourceError,
@@ -117,6 +121,7 @@ export default function VideoPlayer({
   const [showSettings, setShowSettings] = useState(false);
   const [seekToast, setSeekToast] = useState(null);
   const [usedOpSkip, setUsedOpSkip] = useState(false);
+  const [nextCountdown, setNextCountdown] = useState(null);
   const autoSkippedRef = useRef({ intro: false, outro: false });
 
   const vttSubtitles = subtitles;
@@ -197,6 +202,7 @@ export default function VideoPlayer({
     setDuration(0);
     setBufferedEnd(0);
     setUsedOpSkip(false);
+    setNextCountdown(null);
     autoSkippedRef.current = { intro: false, outro: false };
     video.volume = volume;
 
@@ -293,6 +299,17 @@ export default function VideoPlayer({
       video.load();
     };
   }, [proxiedUrl, useEmbed, source?.isM3U8]);
+
+  useEffect(() => {
+    if (nextCountdown === null) return;
+    if (nextCountdown <= 0) {
+      setNextCountdown(null);
+      onNext?.();
+      return;
+    }
+    const t = setTimeout(() => setNextCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [nextCountdown, onNext]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -528,7 +545,7 @@ export default function VideoPlayer({
               }}
               onEnded={() => {
                 setPlaying(false);
-                if (autoNext && hasNext) onNext?.();
+                if (autoNext && hasNext) setNextCountdown(5);
               }}
               className="h-full w-full bg-black object-contain"
             />
@@ -581,6 +598,40 @@ export default function VideoPlayer({
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
                 <div className="rounded-full glass-panel px-4 py-1.5 text-sm font-bold text-white">
                   {seekToast}
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Next 5s Countdown Overlay */}
+            {nextCountdown !== null && hasNext && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+              >
+                <div className="rounded-2xl glass-menu p-5 text-center space-y-3 max-w-xs w-full">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                    Up Next
+                  </p>
+                  <p className="text-base font-extrabold text-white">
+                    Episode {nextEpisodeNumber ?? "Next"} in {nextCountdown}s
+                  </p>
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    <button
+                      onClick={() => {
+                        setNextCountdown(null);
+                        onNext?.();
+                      }}
+                      className="rounded-full glass-pill-active px-4 py-1.5 text-xs font-bold text-white"
+                    >
+                      Play Now
+                    </button>
+                    <button
+                      onClick={() => setNextCountdown(null)}
+                      className="rounded-full glass-pill px-4 py-1.5 text-xs font-semibold text-zinc-200"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -909,6 +960,17 @@ export default function VideoPlayer({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {onToggleTheater && (
+                      <button
+                        onClick={onToggleTheater}
+                        title={theaterMode ? "Exit Theater Mode" : "Theater Mode"}
+                        className={`hidden lg:block rounded-lg p-1 hover:bg-white/10 ${
+                          theaterMode ? "text-violet-400" : ""
+                        }`}
+                      >
+                        <RectangleHorizontal className="h-4 w-4" />
+                      </button>
+                    )}
                     <button
                       onClick={togglePiP}
                       title="Picture-in-Picture"

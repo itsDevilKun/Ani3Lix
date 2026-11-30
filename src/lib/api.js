@@ -61,6 +61,16 @@ export async function fetchSchedule() {
   return res.json();
 }
 
+export async function fetchAniZip(id) {
+  try {
+    const res = await fetch(`/api/anizip/${id}`);
+    if (!res.ok) return { episodes: {} };
+    return await res.json();
+  } catch {
+    return { episodes: {} };
+  }
+}
+
 export async function fetchMappings(id) {
   const res = await fetch(`/api/anivexa/map/${id}`);
   if (!res.ok) return null;

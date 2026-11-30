@@ -7,6 +7,12 @@ export const DEFAULT_SITE_CONFIG = {
   nativeHtml: "",
   headScript: "",
   supportUrl: "",
+  anilistClientId: "",
+  disqusShortname: "",
+  giscusRepo: "",
+  giscusRepoId: "",
+  giscusCategory: "",
+  giscusCategoryId: "",
 };
 
 export const SiteConfigContext = createContext(DEFAULT_SITE_CONFIG);

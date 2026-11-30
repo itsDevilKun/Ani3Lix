@@ -29,12 +29,17 @@ const SORTS = [
   { value: "START_DATE_DESC", label: "Newest" },
 ];
 
+const YEARS = Array.from({ length: 2027 - 1990 }, (_, i) => 2026 - i);
+
 export default function BrowsePage({ queryParams, navigate }) {
   const siteConfig = useSiteConfig();
   const [q, setQ] = useState(queryParams.get("q") || "");
   const [genre, setGenre] = useState(queryParams.get("genre") || "");
   const [format, setFormat] = useState(queryParams.get("format") || "");
   const [status, setStatus] = useState(queryParams.get("status") || "");
+  const [season, setSeason] = useState(queryParams.get("season") || "");
+  const [year, setYear] = useState(queryParams.get("year") || "");
+  const [country, setCountry] = useState(queryParams.get("country") || "");
   const [sort, setSort] = useState(queryParams.get("sort") || "TRENDING_DESC");
   const [page, setPage] = useState(1);
 
@@ -77,6 +82,9 @@ export default function BrowsePage({ queryParams, navigate }) {
       genre: genre || undefined,
       format: format || undefined,
       status: status || undefined,
+      season: season || undefined,
+      year: year || undefined,
+      country: country || undefined,
       sort: q.trim() && sort === "TRENDING_DESC" ? "SEARCH_MATCH" : sort,
       page: 1,
       perPage: 24,
@@ -96,7 +104,7 @@ export default function BrowsePage({ queryParams, navigate }) {
     return () => {
       cancelled = true;
     };
-  }, [q, genre, format, status, sort]);
+  }, [q, genre, format, status, season, year, country, sort]);
 
   async function loadMore() {
     const nextPage = page + 1;
@@ -107,6 +115,9 @@ export default function BrowsePage({ queryParams, navigate }) {
         genre: genre || undefined,
         format: format || undefined,
         status: status || undefined,
+        season: season || undefined,
+        year: year || undefined,
+        country: country || undefined,
         sort,
         page: nextPage,
         perPage: 24,
@@ -157,6 +168,42 @@ export default function BrowsePage({ queryParams, navigate }) {
               <option value="RELEASING">Airing</option>
               <option value="FINISHED">Finished</option>
               <option value="NOT_YET_RELEASED">Upcoming</option>
+            </select>
+
+            <select
+              value={season}
+              onChange={(e) => setSeason(e.target.value)}
+              className="rounded-xl border border-white/10 bg-obsidian px-3 py-2.5 text-xs font-medium text-zinc-200 outline-none"
+            >
+              <option value="">All Seasons</option>
+              <option value="WINTER">Winter</option>
+              <option value="SPRING">Spring</option>
+              <option value="SUMMER">Summer</option>
+              <option value="FALL">Fall</option>
+            </select>
+
+            <select
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              className="rounded-xl border border-white/10 bg-obsidian px-3 py-2.5 text-xs font-medium text-zinc-200 outline-none"
+            >
+              <option value="">All Years</option>
+              {YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="rounded-xl border border-white/10 bg-obsidian px-3 py-2.5 text-xs font-medium text-zinc-200 outline-none"
+            >
+              <option value="">All Countries</option>
+              <option value="JP">Japan</option>
+              <option value="CN">China (Donghua)</option>
+              <option value="KR">South Korea</option>
             </select>
 
             <select

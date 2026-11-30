@@ -18,24 +18,24 @@
 
 - **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Violet Night*, *Crimson Rose*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
 - **Custom Frosted-Glass Video Player**:
-  - Built on `hls.js` with quality level switching, playback speed (`0.75x`–`2x`), PiP, and desktop volume slider.
+  - Built on `hls.js` with quality level switching, playback speed (`0.75x`–`2x`), PiP, **Theater Mode**, and desktop volume slider.
   - Mobile double-tap seek (`±10s`), fullscreen landscape orientation lock, and `S / M / L` subtitle sizing.
-  - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback.
+  - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback + **Auto-Next 5s Countdown** overlay.
   - Automatic **Dub** English audio track selection on dual-audio HLS streams + in-player audio track switcher.
   - Automatic server & embed fallback if a source fails.
 - **Multi-Provider Aggregation (13 Providers)**:
   - Progressive 2-stage loading prioritizes fast primary providers (`reanime`, `anihq`, `pahenime`, `anizone`) so playback starts immediately while remaining providers load in the background.
-  - Sub/Dub switching and **Preferred Provider Memory** saved in `localStorage`.
+  - Sub/Dub switching, **Preferred Provider Memory**, and **Watched Episode Indicators** in both Grid and Detailed List views.
   - **Auto-Synced Upstream API**: GitHub Actions (`.github/workflows/sync-anivexa-api.yml`) checks `itsDevilKun/Anivexa-API` every 6 hours and Railway builds run `scripts/sync-api.mjs` automatically.
 - **Built-In Stream & Subtitle Proxy**:
   - Proxies HLS `.m3u8` playlists, segments, MP4s, and subtitles with `Referer`/`Origin` header injection and CORS headers.
   - Decrypts **FlixCloud** playlists and unwraps `HD-2` PNG/WebP image-wrapped segments.
   - Converts `.srt`, `.ass`, and `.ssa` subtitles to WebVTT on the fly and renders them via a reliable HTML overlay.
-- **Discovery, Schedule, Sync & Portability**:
-  - **Home**: Hero spotlight carousel, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and Top Rated.
-  - **Catalog (`/browse`)**: Search + Genre, Format, Status, Sort filters, and **Surprise Me** random picker.
+- **Discovery, Schedule, Cast & Discussion**:
+  - **Home**: Hero spotlight carousel, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*).
+  - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
-  - **Watch Page**: **Watch Trailer** YouTube modal, **Seasons & Related** row, Recommendations, and cross-platform IDs (`AniList`, `MAL`, `Kitsu`, `AniDB`, `TMDB`).
+  - **Watch Page**: **AniZip** episode titles & thumbnails, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Episode Discussion** (Giscus / Disqus / local notes).
   - **Watchlist & AniList Sync (`/mylist`)**: Connect your AniList account (OAuth or personal token) to pull lists and auto-update episode progress, plus JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
   - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
@@ -54,11 +54,12 @@ Browser / PWA (React + Vite + Tailwind + hls.js + sw.js)
 Unified Server (server/proxy.js)
  ├── /                  → Serves production Vite bundle (dist/)
  ├── /api/anilist/*     → Cached AniList GraphQL (home, search, detail, schedule) & OAuth sync
+ ├── /api/anizip/*      → Cached AniZip episode titles, thumbnails & metadata
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
  ├── /api/anivexa/*     → Embedded Anivexa-API 2.3 (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
- └── /api/config        → Public runtime config (ad slots, support URL, AniList Client ID)
+ └── /api/config        → Public runtime config (ads, support URL, AniList ID, comments)
 ```
 
 ---
@@ -77,6 +78,11 @@ Unified Server (server/proxy.js)
 | `UPSTASH_REDIS_REST_URL` | — | Optional Upstash Redis URL for persistent cache across deploys |
 | `UPSTASH_REDIS_REST_TOKEN` | — | Optional Upstash Redis token |
 | `ANILIST_CLIENT_ID` | — | AniList OAuth Client ID for 1-click user login & sync |
+| `GISCUS_REPO` | — | GitHub repo (`owner/repo`) for Giscus episode comments |
+| `GISCUS_REPO_ID` | — | Giscus repository ID |
+| `GISCUS_CATEGORY` | — | Giscus discussion category name |
+| `GISCUS_CATEGORY_ID` | — | Giscus discussion category ID |
+| `DISQUS_SHORTNAME` | — | Disqus shortname (used if Giscus vars are not set) |
 | `AD_ENABLED` | `true` | Set to `false` to disable all ad slots globally |
 | `AD_NATIVE_HTML` | — | Native banner HTML/script snippet |
 | `AD_BANNER_TOP_HTML` | — | Horizontal banner HTML/script snippet |

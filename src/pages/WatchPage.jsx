@@ -33,6 +33,7 @@ import {
   toggleWatchlist,
 } from "../lib/storage";
 import { useSiteConfig } from "../lib/config";
+import { pushEpisodeProgressToAniList } from "../lib/anilistSync";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
@@ -87,6 +88,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [showTrailer, setShowTrailer] = useState(false);
 
   const lastSavedRef = useRef(0);
+  const syncedEpRef = useRef(null);
 
   const savedHistory = useMemo(
     () => getHistory().find((h) => Number(h.id) === Number(animeId)),
@@ -327,6 +329,12 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       progressSeconds: Math.floor(time),
       durationSeconds: Number.isFinite(duration) ? Math.floor(duration) : 0,
     });
+
+    const epKey = `${anime.id}:${selectedEp.number}`;
+    if (time >= 20 && syncedEpRef.current !== epKey) {
+      syncedEpRef.current = epKey;
+      pushEpisodeProgressToAniList(anime.id, selectedEp.number);
+    }
   }
 
   const activeSource =

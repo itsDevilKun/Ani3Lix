@@ -899,6 +899,7 @@ const server = http.createServer(async (req, res) => {
         nativeHtml: adEnabled ? process.env.AD_NATIVE_HTML || "" : "",
         headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
         supportUrl: process.env.SUPPORT_URL || "",
+        anilistClientId: process.env.ANILIST_CLIENT_ID || "",
       });
     }
     if (pathname === "/api/anilist/home") {
@@ -909,6 +910,31 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/anilist/schedule") {
       return await handleAniListSchedule(res);
+    }
+    if (pathname === "/api/anilist/sync" && req.method === "POST") {
+      const auth = req.headers.authorization || "";
+      if (!auth.startsWith("Bearer ")) {
+        return sendJson(res, 401, { error: "Missing Bearer token" });
+      }
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const bodyStr = Buffer.concat(chunks).toString("utf8");
+      const upstream = await fetch(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: auth,
+          "User-Agent": DEFAULT_UA,
+        },
+        body: bodyStr,
+      });
+      const txt = await upstream.text();
+      res.writeHead(upstream.status, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Access-Control-Allow-Origin": "*",
+      });
+      return res.end(txt);
     }
     if (pathname === "/api/updates") {
       return await handleUpdates(res);

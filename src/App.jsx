@@ -6,6 +6,7 @@ import HomePage from "./pages/HomePage";
 import { fetchUpdates } from "./lib/api";
 import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
 import { DEFAULT_SITE_CONFIG, SiteConfigContext } from "./lib/config";
+import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -40,6 +41,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    consumeOAuthHashIfPresent().catch(() => {});
     fetch("/api/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => {

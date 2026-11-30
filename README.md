@@ -21,22 +21,25 @@
   - Built on `hls.js` with quality level switching, playback speed (`0.75x`–`2x`), PiP, and desktop volume slider.
   - Mobile double-tap seek (`±10s`), fullscreen landscape orientation lock, and `S / M / L` subtitle sizing.
   - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback.
+  - Automatic **Dub** English audio track selection on dual-audio HLS streams + in-player audio track switcher.
   - Automatic server & embed fallback if a source fails.
-- **Multi-Provider Aggregation (12 Providers)**:
+- **Multi-Provider Aggregation (13 Providers)**:
   - Progressive 2-stage loading prioritizes fast primary providers (`reanime`, `anihq`, `pahenime`, `anizone`) so playback starts immediately while remaining providers load in the background.
   - Sub/Dub switching and **Preferred Provider Memory** saved in `localStorage`.
+  - **Auto-Synced Upstream API**: GitHub Actions (`.github/workflows/sync-anivexa-api.yml`) checks `itsDevilKun/Anivexa-API` every 6 hours and Railway builds run `scripts/sync-api.mjs` automatically.
 - **Built-In Stream & Subtitle Proxy**:
   - Proxies HLS `.m3u8` playlists, segments, MP4s, and subtitles with `Referer`/`Origin` header injection and CORS headers.
   - Decrypts **FlixCloud** playlists and unwraps `HD-2` PNG/WebP image-wrapped segments.
-  - Converts `.ass` / `.ssa` subtitles to WebVTT on the fly.
-- **Discovery, Schedule & Portability**:
-  - **Home**: Hero spotlight carousel, Continue Watching, Trending, Seasonal, Popular, and Top Rated.
+  - Converts `.srt`, `.ass`, and `.ssa` subtitles to WebVTT on the fly and renders them via a reliable HTML overlay.
+- **Discovery, Schedule, Sync & Portability**:
+  - **Home**: Hero spotlight carousel, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and Top Rated.
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
-  - **Watch Page**: **Seasons & Related** row, Recommendations, and cross-platform IDs (`AniList`, `MAL`, `Kitsu`, `AniDB`, `TMDB`).
-  - **Watchlist & Backup (`/mylist`)**: Watchlist, Watch History, and JSON **Export / Import** backup.
-  - **What's New Notifications**: Automatic release-notes modal on new deployments + navbar Bell history.
-  - **PWA Ready**: Installable to mobile home screens for full-screen playback.
+  - **Watch Page**: **Watch Trailer** YouTube modal, **Seasons & Related** row, Recommendations, and cross-platform IDs (`AniList`, `MAL`, `Kitsu`, `AniDB`, `TMDB`).
+  - **Watchlist & AniList Sync (`/mylist`)**: Connect your AniList account (OAuth or personal token) to pull lists and auto-update episode progress, plus JSON **Export / Import** backup.
+  - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
+  - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
+- **Non-Intrusive Monetization**: Env-configurable native/banner ad slots (`AdSlot`), Social Bar script injection, and optional Support link.
 
 ---
 
@@ -45,15 +48,17 @@
 **Ani3Lix** runs as a single unified Node.js service:
 
 ```
-Browser / PWA (React + Vite + Tailwind + hls.js)
+Browser / PWA (React + Vite + Tailwind + hls.js + sw.js)
         │
         ▼
 Unified Server (server/proxy.js)
  ├── /                  → Serves production Vite bundle (dist/)
- ├── /api/anilist/*     → Cached AniList GraphQL (home, search, detail, schedule)
+ ├── /api/anilist/*     → Cached AniList GraphQL (home, search, detail, schedule) & OAuth sync
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
  ├── /api/anivexa/*     → Embedded Anivexa-API 2.3 (backend/index.js)
- └── /api/proxy/*       → HLS/MP4/ASS→VTT proxy & FlixCloud decryptor
+ ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
+ ├── /api/updates       → Live GitHub commit feed for What's New notifications
+ └── /api/config        → Public runtime config (ad slots, support URL, AniList Client ID)
 ```
 
 ---
@@ -62,7 +67,7 @@ Unified Server (server/proxy.js)
 
 1. Push this repository to GitHub.
 2. In **[Railway](https://railway.com)**: **New Project → Deploy from GitHub repo** → select `itsDevilKun/Ani3Lix`.
-3. Railway uses `railway.json` (`pnpm build` → `pnpm start`) automatically.
+3. Railway uses `railway.json` (`node scripts/sync-api.mjs && pnpm build` → `pnpm start`) automatically.
 4. Go to **Settings → Networking → Generate Domain** and set the target port to match `PORT` (default `8080` on Railway).
 
 ### Optional Environment Variables
@@ -71,6 +76,13 @@ Unified Server (server/proxy.js)
 | `CACHE_ENABLED` | `true` | Enables Anivexa-API in-memory & disk caching |
 | `UPSTASH_REDIS_REST_URL` | — | Optional Upstash Redis URL for persistent cache across deploys |
 | `UPSTASH_REDIS_REST_TOKEN` | — | Optional Upstash Redis token |
+| `ANILIST_CLIENT_ID` | — | AniList OAuth Client ID for 1-click user login & sync |
+| `AD_ENABLED` | `true` | Set to `false` to disable all ad slots globally |
+| `AD_NATIVE_HTML` | — | Native banner HTML/script snippet |
+| `AD_BANNER_TOP_HTML` | — | Horizontal banner HTML/script snippet |
+| `AD_BANNER_FOOTER_HTML` | — | Footer banner HTML/script snippet |
+| `AD_HEAD_SCRIPT` | — | Global `<script>` tag or URL (e.g. Social Bar) |
+| `SUPPORT_URL` | — | Optional Ko-fi / Buy Me a Coffee / PayPal / Telegram URL |
 | `ANIVEXA_API_URL` | *(embedded)* | Set only if pointing to an external Anivexa-API instance |
 
 ---
@@ -85,8 +97,9 @@ pnpm dev
 - **Frontend (Vite)**: `http://localhost:5173`
 - **Backend + Stream Proxy**: `http://localhost:4001`
 
-### Production Build
+### Production Build & API Sync
 ```bash
+pnpm sync:api
 pnpm build
 pnpm start
 ```

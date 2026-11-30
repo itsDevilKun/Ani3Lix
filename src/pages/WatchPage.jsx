@@ -9,6 +9,8 @@ import {
   RefreshCw,
   ExternalLink,
   Layers,
+  Film,
+  X,
 } from "lucide-react";
 import {
   PROVIDER_META,
@@ -82,6 +84,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
+  const [showTrailer, setShowTrailer] = useState(false);
 
   const lastSavedRef = useRef(0);
 
@@ -605,17 +608,27 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     </span>
                   )}
                 </div>
-                <button
-                  onClick={() => setBookmarked(toggleWatchlist(anime))}
-                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                    bookmarked
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                      : "border-white/15 bg-white/5 text-white"
-                  }`}
-                >
-                  {bookmarked ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                  {bookmarked ? "In List" : "Add to List"}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setBookmarked(toggleWatchlist(anime))}
+                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      bookmarked
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-white/15 bg-white/5 text-white"
+                    }`}
+                  >
+                    {bookmarked ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                    {bookmarked ? "In List" : "Add to List"}
+                  </button>
+                  {anime.trailer?.id && anime.trailer?.site === "youtube" && (
+                    <button
+                      onClick={() => setShowTrailer(true)}
+                      className="flex items-center gap-1.5 rounded-xl glass-pill px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      <Film className="h-3.5 w-3.5" /> Trailer
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -628,17 +641,28 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                   )}
                 </div>
 
-                <button
-                  onClick={() => setBookmarked(toggleWatchlist(anime))}
-                  className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
-                    bookmarked
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                      : "border-white/15 bg-white/5 text-white hover:bg-white/10"
-                  }`}
-                >
-                  {bookmarked ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-                  {bookmarked ? "In My List" : "Add to List"}
-                </button>
+                <div className="flex items-center gap-2">
+                  {anime.trailer?.id && anime.trailer?.site === "youtube" && (
+                    <button
+                      onClick={() => setShowTrailer(true)}
+                      className="flex items-center gap-1.5 rounded-xl glass-pill px-4 py-2 text-xs font-bold text-white transition"
+                    >
+                      <Film className="h-4 w-4" />
+                      Watch Trailer
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setBookmarked(toggleWatchlist(anime))}
+                    className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                      bookmarked
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-white/15 bg-white/5 text-white hover:bg-white/10"
+                    }`}
+                  >
+                    {bookmarked ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+                    {bookmarked ? "In My List" : "Add to List"}
+                  </button>
+                </div>
               </div>
 
               <div className="hidden sm:flex flex-wrap items-center gap-2 text-xs">
@@ -741,6 +765,38 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
               ))}
           </div>
         </section>
+      )}
+      {showTrailer && anime?.trailer?.id && (
+        <div
+          onClick={() => setShowTrailer(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl overflow-hidden rounded-3xl glass-menu"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <span className="text-sm font-bold text-white">
+                {pickTitle(anime.title)} — Official Trailer
+              </span>
+              <button
+                onClick={() => setShowTrailer(false)}
+                className="rounded-full glass-pill p-1.5 text-zinc-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="aspect-video w-full bg-black">
+              <iframe
+                src={`https://www.youtube.com/embed/${anime.trailer.id}?autoplay=1`}
+                title="Anime Trailer"
+                allowFullScreen
+                allow="autoplay; encrypted-media"
+                className="h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

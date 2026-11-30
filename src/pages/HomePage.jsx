@@ -91,22 +91,37 @@ export default function HomePage({ navigate }) {
     <div className="space-y-8 sm:space-y-12">
       <HeroSpotlight items={data?.trending || []} onWatch={(id) => navigate(`/watch/${id}`)} />
 
-      {history.length > 0 && (
-        <SectionRow
-          title="Continue Watching"
-          icon={Clock}
-          items={history.slice(0, 8)}
-          renderSubtitle={(item) => `Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`}
-          onSelect={(item) =>
-            navigate(
-              `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
-                item.audio || "sub"
-              }`
-            )
+      {history.length > 0 && (() => {
+        const latestEpMap = new Map();
+        for (const list of [data?.latestAiring, data?.trending, data?.seasonal]) {
+          for (const m of list || []) {
+            const ep = m._airedEp || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
+            if (ep > (latestEpMap.get(m.id) || 0)) latestEpMap.set(m.id, ep);
           }
-          onViewAll={() => navigate("/mylist")}
-        />
-      )}
+        }
+        return (
+          <SectionRow
+            title="Continue Watching"
+            icon={Clock}
+            items={history.slice(0, 8)}
+            renderSubtitle={(item) => {
+              const latest = latestEpMap.get(Number(item.id)) || 0;
+              if (latest > Number(item.episodeNumber || 0)) {
+                return `New: Ep ${latest}`;
+              }
+              return `Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`;
+            }}
+            onSelect={(item) =>
+              navigate(
+                `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
+                  item.audio || "sub"
+                }`
+              )
+            }
+            onViewAll={() => navigate("/mylist")}
+          />
+        );
+      })()}
 
       <SectionRow
         title="Latest Airing"

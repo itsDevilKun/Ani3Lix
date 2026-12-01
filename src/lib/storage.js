@@ -3,6 +3,7 @@ const HISTORY_KEY = "anivexa_history_v1";
 const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
 const PLAYER_PREFS_KEY = "ani3lix_player_prefs_v1";
 const WATCHED_EPS_KEY = "ani3lix_watched_eps_v1";
+const LOCAL_PROFILE_KEY = "ani3lix_local_profile_v1";
 
 function safeRead(key, fallback) {
   try {
@@ -81,9 +82,12 @@ export function getPreferredProvider() {
 }
 
 export function setPreferredProvider(provider) {
-  if (!provider) return;
   try {
-    localStorage.setItem(PREFERRED_PROVIDER_KEY, provider);
+    if (!provider) {
+      localStorage.removeItem(PREFERRED_PROVIDER_KEY);
+    } else {
+      localStorage.setItem(PREFERRED_PROVIDER_KEY, provider);
+    }
   } catch {
     // ignore storage errors
   }
@@ -92,6 +96,9 @@ export function setPreferredProvider(provider) {
 export function getPlayerPrefs() {
   return {
     autoSkip: false,
+    autoNext: true,
+    defaultAudio: "sub",
+    epViewMode: "grid",
     volume: 1,
     subSize: "md",
     ...safeRead(PLAYER_PREFS_KEY, {}),
@@ -102,6 +109,37 @@ export function setPlayerPrefs(patch) {
   const next = { ...getPlayerPrefs(), ...patch };
   safeWrite(PLAYER_PREFS_KEY, next);
   return next;
+}
+
+export function resetPlayerPrefs() {
+  try {
+    localStorage.removeItem(PLAYER_PREFS_KEY);
+    localStorage.removeItem(PREFERRED_PROVIDER_KEY);
+  } catch {}
+  return getPlayerPrefs();
+}
+
+export function getLocalProfile() {
+  return {
+    displayName: "Otaku Guest",
+    bio: "Streaming anime on Ani3Lix",
+    ...safeRead(LOCAL_PROFILE_KEY, {}),
+  };
+}
+
+export function setLocalProfile(patch) {
+  const next = { ...getLocalProfile(), ...patch };
+  safeWrite(LOCAL_PROFILE_KEY, next);
+  return next;
+}
+
+export function getTotalWatchedEpisodesCount() {
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  let total = 0;
+  for (const list of Object.values(all)) {
+    if (Array.isArray(list)) total += list.length;
+  }
+  return total;
 }
 
 export function getWatchedEpisodes(animeId) {

@@ -31,11 +31,13 @@ import {
 } from "../lib/api";
 import {
   getHistory,
+  getPlayerPrefs,
   getPreferredProvider,
   getWatchedEpisodes,
   isInWatchlist,
   markEpisodeWatched,
   saveWatchProgress,
+  setPlayerPrefs,
   setPreferredProvider,
   toggleWatchlist,
 } from "../lib/storage";
@@ -89,8 +91,13 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [epLoading, setEpLoading] = useState(true);
   const [epError, setEpError] = useState(null);
 
+  const initialPlayerPrefs = useMemo(() => getPlayerPrefs(), []);
   const [selectedProvider, setSelectedProvider] = useState(queryParams.get("provider") || "");
-  const [audio, setAudio] = useState(queryParams.get("audio") === "dub" ? "dub" : "sub");
+  const [audio, setAudio] = useState(() => {
+    const qAudio = queryParams.get("audio");
+    if (qAudio === "dub" || qAudio === "sub") return qAudio;
+    return initialPlayerPrefs.defaultAudio === "dub" ? "dub" : "sub";
+  });
   const [selectedEp, setSelectedEp] = useState(null);
 
   const [watchData, setWatchData] = useState(null);
@@ -99,9 +106,11 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [sourceIdx, setSourceIdx] = useState(0);
   const [useEmbedIdx, setUseEmbedIdx] = useState(-1);
 
-  const [autoNext, setAutoNext] = useState(true);
+  const [autoNext, setAutoNext] = useState(() => initialPlayerPrefs.autoNext !== false);
   const [theaterMode, setTheaterMode] = useState(false);
-  const [epViewMode, setEpViewMode] = useState("grid");
+  const [epViewMode, setEpViewMode] = useState(() =>
+    initialPlayerPrefs.epViewMode === "list" ? "list" : "grid"
+  );
   const [epMeta, setEpMeta] = useState({});
   const [watchedEps, setWatchedEps] = useState(() => getWatchedEpisodes(animeId));
   const [epFilter, setEpFilter] = useState("");
@@ -392,7 +401,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             onPrev={() => hasPrev && setSelectedEp(currentEpisodes[epIndex - 1])}
             onNext={() => hasNext && setSelectedEp(currentEpisodes[epIndex + 1])}
             autoNext={autoNext}
-            onToggleAutoNext={setAutoNext}
+            onToggleAutoNext={(val) => {
+              setAutoNext(val);
+              setPlayerPrefs({ autoNext: val });
+            }}
             theaterMode={theaterMode}
             onToggleTheater={() => setTheaterMode((v) => !v)}
             initialTime={
@@ -559,7 +571,13 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setEpViewMode((m) => (m === "grid" ? "list" : "grid"))}
+                onClick={() =>
+                  setEpViewMode((m) => {
+                    const next = m === "grid" ? "list" : "grid";
+                    setPlayerPrefs({ epViewMode: next });
+                    return next;
+                  })
+                }
                 title={epViewMode === "grid" ? "Switch to detailed list" : "Switch to compact grid"}
                 className="rounded-lg glass-pill p-1.5 text-zinc-300 hover:text-white"
               >

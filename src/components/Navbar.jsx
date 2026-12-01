@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Flame, Compass, Bookmark, Play, X, Palette, Check, Calendar, Bell } from "lucide-react";
+import { Search, Flame, Compass, Bookmark, Play, X, Palette, Check, Calendar, Bell, User, Settings } from "lucide-react";
 import { searchAnime, pickTitle } from "../lib/api";
 import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
+import { getAniListAuth } from "../lib/anilistSync";
 
 export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates }) {
   const [query, setQuery] = useState("");
@@ -59,7 +60,10 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
     { path: "/browse", label: "Catalog", icon: Compass },
     { path: "/schedule", label: "Schedule", icon: Calendar },
     { path: "/mylist", label: "Watchlist", icon: Bookmark },
+    { path: "/profile", label: "Profile", icon: User },
   ];
+  const alAuth = getAniListAuth();
+  const avatarUrl = alAuth?.viewer?.avatar?.medium;
 
   return (
     <>
@@ -183,7 +187,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               onClick={onOpenUpdates}
               aria-label="What's New"
               title="What's New"
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
+              className="relative flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
             >
               <Bell className="h-4 w-4" />
               {hasUnseenUpdate && (
@@ -198,7 +202,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
                 onClick={() => setOpenThemeMenu((v) => !v)}
                 aria-label="Change theme"
                 title="Change theme"
-                className="flex h-9 w-9 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
+                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
               >
                 <Palette className="h-4 w-4" />
               </button>
@@ -238,24 +242,48 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
                 </div>
               )}
             </div>
+
+            {/* Settings */}
+            <button
+              type="button"
+              onClick={() => navigate("/settings")}
+              aria-label="Settings"
+              title="Settings"
+              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition ${
+                route === "/settings"
+                  ? "glass-pill-active text-white"
+                  : "glass-pill text-zinc-200 hover:text-white"
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
 
       {/* Floating Frosted Glass Mobile Dock */}
-      <nav className="fixed bottom-3 left-4 right-4 z-50 flex md:hidden items-center justify-around rounded-full glass-panel px-2 py-1.5">
+      <nav className="fixed bottom-3 left-3 right-3 z-50 flex md:hidden items-center justify-around rounded-full glass-panel px-1.5 py-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = route === item.path;
+          const isProfile = item.path === "/profile";
           return (
             <button
               key={item.path}
               onClick={() => navigate(item.path)}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-semibold transition ${
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition ${
                 active ? "glass-pill-active text-white" : "text-zinc-300"
               }`}
             >
-              <Icon className="h-4 w-4" />
+              {isProfile && avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt="Profile"
+                  className="h-4 w-4 rounded-full object-cover ring-1 ring-white/40"
+                />
+              ) : (
+                <Icon className="h-4 w-4" />
+              )}
               <span>{item.label}</span>
             </button>
           );

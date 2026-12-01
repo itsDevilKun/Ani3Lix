@@ -12,6 +12,8 @@ const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const MyListPage = lazy(() => import("./pages/MyListPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
 function parseLocation() {
   const path = window.location.pathname || "/";
@@ -183,6 +185,10 @@ export default function App() {
             <SchedulePage navigate={navigate} />
           ) : loc.path === "/mylist" ? (
             <MyListPage navigate={navigate} />
+          ) : loc.path === "/profile" ? (
+            <ProfilePage navigate={navigate} />
+          ) : loc.path === "/settings" ? (
+            <SettingsPage navigate={navigate} onOpenUpdates={() => setShowUpdateModal(true)} />
           ) : (
             <HomePage navigate={navigate} />
           )}

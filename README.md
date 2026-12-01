@@ -48,7 +48,9 @@
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
   - **Watch Page**: **AniZip** episode titles & thumbnails, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Episode Discussion** (Giscus / Disqus / local notes).
-  - **Watchlist & AniList Sync (`/mylist`)**: Connect your AniList account (OAuth or personal token) to pull lists and auto-update episode progress, plus JSON **Export / Import** backup.
+  - **Watchlist & AniList Sync (`/mylist`)**: Manage your saved Watchlist and Watch History with AniList sync support.
+  - **Profile (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), customize your local profile name/bio, connect & sync your **AniList** account, and jump back into recent episodes.
+  - **Settings (`/settings`)**: Centralized controls for the 6 live themes, default audio (`Sub`/`Dub`), Auto-Next, Auto-Skip OP/ED, subtitle size (`S`/`M`/`L`), episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
   - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
 - **Non-Intrusive Monetization**: Env-configurable native/banner ad slots (`AdSlot`), Social Bar script injection, and optional Support link.

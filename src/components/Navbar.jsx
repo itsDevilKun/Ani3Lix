@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Flame, Compass, Play, X, Palette, Check, Calendar, Bell, User, Settings } from "lucide-react";
+import { Search, Flame, Compass, Play, X, Calendar, Bell, User, Settings } from "lucide-react";
 import { searchAnime, pickTitle } from "../lib/api";
-import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
 import { getAniListAuth } from "../lib/anilistSync";
 
 export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates }) {
@@ -9,18 +8,12 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
-  const [openThemeMenu, setOpenThemeMenu] = useState(false);
-  const [activeTheme, setActiveTheme] = useState(() => getSavedThemeId());
   const boxRef = useRef(null);
-  const themeRef = useRef(null);
 
   useEffect(() => {
     function handleOutside(e) {
       if (boxRef.current && !boxRef.current.contains(e.target)) {
         setOpenDropdown(false);
-      }
-      if (themeRef.current && !themeRef.current.contains(e.target)) {
-        setOpenThemeMenu(false);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -195,7 +188,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               onClick={onOpenUpdates}
               aria-label="What's New"
               title="What's New"
-              className="relative flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
             >
               <Bell className="h-4 w-4" />
               {hasUnseenUpdate && (
@@ -203,61 +196,13 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               )}
             </button>
 
-            {/* Theme Picker */}
-            <div className="relative shrink-0" ref={themeRef}>
-              <button
-                type="button"
-                onClick={() => setOpenThemeMenu((v) => !v)}
-                aria-label="Change theme"
-                title="Change theme"
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
-              >
-                <Palette className="h-4 w-4" />
-              </button>
-
-              {openThemeMenu && (
-                <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-2xl glass-menu p-2 z-50">
-                  <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Theme
-                  </p>
-                  <div className="space-y-1">
-                    {THEMES.map((t) => {
-                      const selected = activeTheme === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveTheme(applyTheme(t.id));
-                            setOpenThemeMenu(false);
-                          }}
-                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition ${
-                            selected ? "bg-white/15 text-white" : "text-zinc-300 hover:bg-white/10"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <span
-                              className="h-3.5 w-3.5 rounded-full ring-1 ring-white/40"
-                              style={{ backgroundColor: t.swatch }}
-                            />
-                            {t.name}
-                          </span>
-                          {selected && <Check className="h-3.5 w-3.5 text-white" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Settings */}
             <button
               type="button"
               onClick={() => navigate("/settings")}
               aria-label="Settings"
               title="Settings"
-              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                 route === "/settings"
                   ? "glass-pill-active text-white"
                   : "glass-pill text-zinc-200 hover:text-white"

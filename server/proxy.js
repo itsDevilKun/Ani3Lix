@@ -1141,7 +1141,7 @@ async function handleFlixSegmentProxy(res, urlObj) {
 }
 
 async function handleAnivexaForward(req, res, pathname, search) {
-  const targetPath = pathname.replace(/^\/api\/anivexa/, "") || "/";
+  const targetPath = pathname.replace(/^\/api\/(?:engine|anivexa)/, "") || "/";
 
   if (!ANIVEXA_API_URL) {
     try {
@@ -1159,7 +1159,7 @@ async function handleAnivexaForward(req, res, pathname, search) {
       return res.end(buf);
     } catch (err) {
       return sendJson(res, 500, {
-        error: "Embedded Anivexa API error",
+        error: "Embedded stream engine error",
         detail: err.message,
       });
     }
@@ -1179,7 +1179,7 @@ async function handleAnivexaForward(req, res, pathname, search) {
     res.end(text);
   } catch (err) {
     sendJson(res, 502, {
-      error: `Unable to reach Anivexa API at ${ANIVEXA_API_URL}`,
+      error: "Unable to reach stream engine",
       detail: err.message,
     });
   }
@@ -1222,7 +1222,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         mode: ANIVEXA_API_URL ? "external" : "embedded",
-        anivexaApiUrl: ANIVEXA_API_URL || "in-process",
+        engine: ANIVEXA_API_URL ? "external" : "in-process",
         activeUsers: pruneAndCountActiveUsers(),
       });
     }
@@ -1305,7 +1305,7 @@ const server = http.createServer(async (req, res) => {
     if (skipMatch) {
       return await handleAniSkip(skipMatch[1], skipMatch[2], res);
     }
-    if (pathname.startsWith("/api/anivexa")) {
+    if (pathname.startsWith("/api/engine") || pathname.startsWith("/api/anivexa")) {
       return await handleAnivexaForward(req, res, pathname, search);
     }
     if (pathname === "/api/proxy/stream") {
@@ -1333,7 +1333,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `Anivexa Web Server → http://0.0.0.0:${PORT} (API: ${ANIVEXA_API_URL || "embedded in-process"})`
+    `Ani3Lix Web Server → http://0.0.0.0:${PORT} (Engine: ${ANIVEXA_API_URL ? "external" : "embedded in-process"})`
   );
   if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
     console.log("Telegram 3-hour active-user broadcast enabled.");

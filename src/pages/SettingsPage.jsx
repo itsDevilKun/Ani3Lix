@@ -366,7 +366,7 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
         <div>
           <h2 className="text-base font-bold text-white">About Ani3Lix</h2>
           <p className="text-xs text-zinc-400">
-            Liquid Glass anime streaming powered by Anivexa-API & AniList.
+            Liquid Glass anime streaming powered by Ani3Lix Engine & AniList.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

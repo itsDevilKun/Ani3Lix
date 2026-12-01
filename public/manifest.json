@@ -1,7 +1,7 @@
 {
   "name": "Ani3Lix — Anime Streaming",
   "short_name": "Ani3Lix",
-  "description": "Fast, ad-free anime streaming backed by Anivexa-API and AniList.",
+  "description": "Fast, liquid-glass anime streaming powered by Ani3Lix Engine and AniList.",
   "start_url": "/",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],

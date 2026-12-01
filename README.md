@@ -69,7 +69,7 @@ Unified Server (server/proxy.js)
  ├── /api/anilist/*     → Cached AniList GraphQL (home, search, detail, schedule) & OAuth sync
  ├── /api/anizip/*      → Cached AniZip episode titles, thumbnails & metadata
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
- ├── /api/anivexa/*     → Embedded Anivexa-API 2.3 (backend/index.js)
+ ├── /api/engine/*      → Embedded Anivexa-API 2.3 stream engine (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
  ├── /api/ping & /api/stats → Active user heartbeat & 3-hour Telegram channel broadcast

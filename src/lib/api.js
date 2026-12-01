@@ -23,11 +23,11 @@ export async function checkApiHealth() {
   const res = await fetch("/api/health");
   if (!res.ok) throw new Error("Proxy offline");
   const health = await res.json();
-  // Also ping anivexa root
+  // Also ping stream engine root
   try {
-    const apiRes = await fetch("/api/anivexa/");
+    const apiRes = await fetch("/api/engine/");
     if (!apiRes.ok) return { ...health, apiOnline: false };
-    return { ...health, apiOnline: true, apiName: "Anivexa API" };
+    return { ...health, apiOnline: true, apiName: "Ani3Lix Engine" };
   } catch {
     return { ...health, apiOnline: false };
   }
@@ -72,7 +72,7 @@ export async function fetchAniZip(id) {
 }
 
 export async function fetchMappings(id) {
-  const res = await fetch(`/api/anivexa/map/${id}`);
+  const res = await fetch(`/api/engine/map/${id}`);
   if (!res.ok) return null;
   return res.json();
 }
@@ -99,8 +99,8 @@ export async function fetchUpdates() {
 export async function fetchEpisodes(id, providers = [], includeMap = true) {
   const base =
     providers.length > 0
-      ? `/api/anivexa/episodes/${providers.join("/")}/${id}`
-      : `/api/anivexa/episodes/${id}`;
+      ? `/api/engine/episodes/${providers.join("/")}/${id}`
+      : `/api/engine/episodes/${id}`;
   const path = includeMap ? base : `${base}?map=false`;
   const res = await fetch(path);
   if (!res.ok) {
@@ -114,10 +114,10 @@ const watchRequestCache = new Map();
 
 function buildWatchPath(provider, animeId, audio, episode) {
   if (episode?.id && String(episode.id).startsWith(`${provider}-`)) {
-    return `/api/anivexa/watch/${provider}/${animeId}/${audio}/${episode.id}`;
+    return `/api/engine/watch/${provider}/${animeId}/${audio}/${episode.id}`;
   }
   const epNum = episode?.number ?? episode;
-  return `/api/anivexa/watch/${provider}/${animeId}/${audio}/${provider}-${epNum}`;
+  return `/api/engine/watch/${provider}/${animeId}/${audio}/${provider}-${epNum}`;
 }
 
 export async function fetchWatchSources(provider, animeId, audio, episode) {
@@ -179,7 +179,7 @@ export function buildProxyStreamUrl(url, headers = {}, playlistKey = "") {
 }
 
 /**
- * Normalizes the heterogeneous watch payloads returned by Anivexa-API's 12 providers
+ * Normalizes the heterogeneous watch payloads returned by the engine's providers
  * into a uniform list of playable HLS/MP4 sources, embed fallbacks, and subtitles.
  */
 export function normalizeWatchPayload(payload, provider) {

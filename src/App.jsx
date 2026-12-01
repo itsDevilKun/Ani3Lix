@@ -198,7 +198,7 @@ export default function App() {
       <footer className="relative z-10 hidden md:flex items-center justify-center gap-3 border-t border-white/10 py-6 text-xs text-zinc-500">
         <span>
           Ani3Lix • Powered by{" "}
-          <span className="text-zinc-300 font-medium">Anivexa-API</span> &{" "}
+          <span className="text-zinc-300 font-medium">Ani3Lix Engine</span> &{" "}
           <span className="text-zinc-300 font-medium">AniList</span>
         </span>
         {siteConfig.supportUrl && (

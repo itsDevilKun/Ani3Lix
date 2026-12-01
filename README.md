@@ -102,8 +102,9 @@ Unified Server (server/proxy.js)
 | `AD_BANNER_FOOTER_HTML` | — | Footer banner HTML/script snippet |
 | `AD_HEAD_SCRIPT` | — | Global `<script>` tag or URL (e.g. Social Bar) |
 | `SUPPORT_URL` | — | Optional Ko-fi / Buy Me a Coffee / PayPal / Telegram URL |
-| `TELEGRAM_BOT_TOKEN` | — | Bot token from `@BotFather` for 3-hour live user count broadcasts |
+| `TELEGRAM_BOT_TOKEN` | — | Bot token from `@BotFather` for 3-hour live user count broadcasts & admin bot |
 | `TELEGRAM_CHANNEL_ID` | — | Telegram channel (`@channel` or `-100...`) where bot is Admin |
+| `TELEGRAM_ADMIN_IDS` | — | Comma-separated Telegram user IDs allowed to run bot admin commands (`/broadcast`, `/announce`, `/stats`, `/toggleads`, `/clearcache`) |
 | `PUBLIC_SITE_URL` | `https://ani3lix.up.railway.app/` | Link included in Telegram status broadcasts |
 | `ANIVEXA_API_URL` | *(embedded)* | Set only if pointing to an external Anivexa-API instance |
 

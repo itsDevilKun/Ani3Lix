@@ -101,7 +101,200 @@ async function sendTelegramStatsBroadcast() {
     }
   } catch (err) {
     console.error("[telegram] Broadcast error:", err.message);
+    return false;
   }
+  return true;
+}
+
+let runtimeAdsOverride = null;
+
+async function tgCall(botToken, method, body) {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res.json().catch(() => null);
+}
+
+function getTelegramAdminSet() {
+  return new Set(
+    String(process.env.TELEGRAM_ADMIN_IDS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+}
+
+async function handleTelegramAdminCommand(botToken, msg) {
+  if (!msg?.text || !msg?.from?.id) return;
+  const chatId = msg.chat?.id;
+  const userId = String(msg.from.id);
+  const text = msg.text.trim();
+  const admins = getTelegramAdminSet();
+
+  if (text === "/myid") {
+    if (admins.size === 0 || admins.has(userId)) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: `Your Telegram User ID: <code>${userId}</code>`,
+        parse_mode: "HTML",
+      });
+    }
+    return;
+  }
+
+  if (!admins.has(userId)) {
+    if (msg.chat?.type === "private") {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "⛔ Unauthorized. Only configured bot admins can run commands.",
+      });
+    }
+    return;
+  }
+
+  const [cmd, ...rest] = text.split(/\s+/);
+  const command = cmd.split("@")[0].toLowerCase();
+  const argText = text.slice(cmd.length).trim();
+  const channelId = process.env.TELEGRAM_CHANNEL_ID;
+
+  if (command === "/start" || command === "/help") {
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: [
+        `🤖 <b>Ani3Lix Admin Bot</b>`,
+        ``,
+        `/stats — View live active users & server status`,
+        `/broadcast — Force-send live stats to channel now`,
+        `/announce &lt;text&gt; — Post a custom message to channel`,
+        `/toggleads — Toggle site ads on/off live`,
+        `/clearcache — Clear AniList/AniZip/AniSkip cache`,
+        `/myid — Show your Telegram user ID`,
+      ].join("\n"),
+    });
+    return;
+  }
+
+  if (command === "/stats") {
+    const activeUsers = pruneAndCountActiveUsers();
+    const uptimeHrs = ((Date.now() - SERVER_START_MS) / 3600_000).toFixed(2);
+    const adsOn =
+      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: [
+        `📊 <b>Ani3Lix Server Stats</b>`,
+        `👥 <b>Active Now:</b> ${activeUsers}`,
+        `🔥 <b>Peak Today:</b> ${peakActiveToday}`,
+        `⏱️ <b>Uptime:</b> ${uptimeHrs}h`,
+        `💰 <b>Ads:</b> ${adsOn ? "Enabled" : "Paused"}`,
+        `🗄️ <b>Cached Entries:</b> ${cache.size}`,
+      ].join("\n"),
+    });
+    return;
+  }
+
+  if (command === "/broadcast") {
+    if (!channelId) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "⚠️ TELEGRAM_CHANNEL_ID is not set in Railway Variables.",
+      });
+      return;
+    }
+    const ok = await sendTelegramStatsBroadcast();
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: ok ? "✅ Live stats broadcast sent to channel." : "❌ Failed to send broadcast.",
+    });
+    return;
+  }
+
+  if (command === "/announce") {
+    if (!channelId) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "⚠️ TELEGRAM_CHANNEL_ID is not set in Railway Variables.",
+      });
+      return;
+    }
+    if (!argText) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "Usage: /announce Your announcement text here",
+      });
+      return;
+    }
+    const res = await tgCall(botToken, "sendMessage", {
+      chat_id: channelId,
+      text: argText,
+      parse_mode: "HTML",
+      disable_web_page_preview: false,
+    });
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: res?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
+    });
+    return;
+  }
+
+  if (command === "/toggleads") {
+    const current =
+      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+    runtimeAdsOverride = !current;
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: `💰 Ads are now ${runtimeAdsOverride ? "ENABLED" : "PAUSED"} (live).`,
+    });
+    return;
+  }
+
+  if (command === "/clearcache") {
+    const prev = cache.size;
+    cache.clear();
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: `🧹 Cleared ${prev} cached entries.`,
+    });
+    return;
+  }
+
+  await tgCall(botToken, "sendMessage", {
+    chat_id: chatId,
+    text: `Unknown command "${command}". Send /help to see admin commands.`,
+  });
+}
+
+function startTelegramBotPolling() {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return;
+  let offset = 0;
+
+  const poll = async () => {
+    try {
+      const res = await fetch(
+        `https://api.telegram.org/bot${botToken}/getUpdates?timeout=25&offset=${offset}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        for (const upd of data?.result || []) {
+          offset = upd.update_id + 1;
+          if (upd.message) {
+            await handleTelegramAdminCommand(botToken, upd.message);
+          }
+        }
+      }
+    } catch {
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    setTimeout(poll, 500);
+  };
+
+  console.log("Telegram admin bot polling started.");
+  poll();
 }
 
 // Simple in-memory TTL cache for AniList responses
@@ -1046,7 +1239,8 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (pathname === "/api/config") {
-      const adEnabled = process.env.AD_ENABLED !== "false";
+      const adEnabled =
+        runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
       return sendJson(res, 200, {
         adEnabled,
         bannerTopHtml: adEnabled ? process.env.AD_BANNER_TOP_HTML || "" : "",
@@ -1144,5 +1338,8 @@ server.listen(PORT, "0.0.0.0", () => {
   if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
     console.log("Telegram 3-hour active-user broadcast enabled.");
     setInterval(sendTelegramStatsBroadcast, 3 * 3600_000);
+  }
+  if (process.env.TELEGRAM_BOT_TOKEN) {
+    startTelegramBotPolling();
   }
 });

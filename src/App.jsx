@@ -42,6 +42,21 @@ export default function App() {
 
   useEffect(() => {
     consumeOAuthHashIfPresent().catch(() => {});
+    // Active user heartbeat for live stats & Telegram broadcast
+    let sid = "";
+    try {
+      sid = sessionStorage.getItem("ani3lix_sid") || "";
+      if (!sid) {
+        sid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        sessionStorage.setItem("ani3lix_sid", sid);
+      }
+    } catch {}
+    const sendPing = () => {
+      fetch(`/api/ping?sid=${encodeURIComponent(sid)}`).catch(() => {});
+    };
+    sendPing();
+    const pingTimer = setInterval(sendPing, 60_000);
+
     fetch("/api/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => {
@@ -80,6 +95,7 @@ export default function App() {
         }
       })
       .catch(() => {});
+    return () => clearInterval(pingTimer);
   }, []);
 
   useEffect(() => {

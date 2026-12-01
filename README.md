@@ -14,6 +14,18 @@
 
 ---
 
+## 📸 Screenshots
+
+<div align="center">
+
+| Home & Spotlight | Trending & Seasonal | Custom Glass Player |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.jpg" width="240" alt="Ani3Lix Home" /> | <img src="docs/screenshots/catalog.jpg" width="240" alt="Ani3Lix Trending" /> | <img src="docs/screenshots/player.jpg" width="240" alt="Ani3Lix Player" /> |
+
+</div>
+
+---
+
 ## ✨ Features
 
 - **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Violet Night*, *Crimson Rose*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
@@ -59,6 +71,7 @@ Unified Server (server/proxy.js)
  ├── /api/anivexa/*     → Embedded Anivexa-API 2.3 (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
+ ├── /api/ping & /api/stats → Active user heartbeat & 3-hour Telegram channel broadcast
  └── /api/config        → Public runtime config (ads, support URL, AniList ID, comments)
 ```
 
@@ -89,6 +102,9 @@ Unified Server (server/proxy.js)
 | `AD_BANNER_FOOTER_HTML` | — | Footer banner HTML/script snippet |
 | `AD_HEAD_SCRIPT` | — | Global `<script>` tag or URL (e.g. Social Bar) |
 | `SUPPORT_URL` | — | Optional Ko-fi / Buy Me a Coffee / PayPal / Telegram URL |
+| `TELEGRAM_BOT_TOKEN` | — | Bot token from `@BotFather` for 3-hour live user count broadcasts |
+| `TELEGRAM_CHANNEL_ID` | — | Telegram channel (`@channel` or `-100...`) where bot is Admin |
+| `PUBLIC_SITE_URL` | `https://ani3lix.up.railway.app/` | Link included in Telegram status broadcasts |
 | `ANIVEXA_API_URL` | *(embedded)* | Set only if pointing to an external Anivexa-API instance |
 
 ---

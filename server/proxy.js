@@ -35,6 +35,75 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
 };
 
+// Active user session tracking (5-minute active window) & Telegram 3-hour stats broadcast
+const ACTIVE_WINDOW_MS = 5 * 60_000;
+const activeSessions = new Map();
+let peakActiveToday = 0;
+let peakDayKey = new Date().toISOString().slice(0, 10);
+const SERVER_START_MS = Date.now();
+
+function pruneAndCountActiveUsers() {
+  const now = Date.now();
+  const todayKey = new Date(now).toISOString().slice(0, 10);
+  if (todayKey !== peakDayKey) {
+    peakDayKey = todayKey;
+    peakActiveToday = 0;
+  }
+  for (const [sid, ts] of activeSessions.entries()) {
+    if (now - ts > ACTIVE_WINDOW_MS) activeSessions.delete(sid);
+  }
+  const count = activeSessions.size;
+  if (count > peakActiveToday) peakActiveToday = count;
+  return count;
+}
+
+function recordSessionPing(req, sid) {
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "anon";
+  const key = sid || `${ip}:${(req.headers["user-agent"] || "").slice(0, 40)}`;
+  activeSessions.set(key, Date.now());
+  return pruneAndCountActiveUsers();
+}
+
+async function sendTelegramStatsBroadcast() {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const channelId = process.env.TELEGRAM_CHANNEL_ID;
+  if (!botToken || !channelId) return;
+
+  const activeUsers = pruneAndCountActiveUsers();
+  const uptimeHrs = Math.max(0.1, (Date.now() - SERVER_START_MS) / 3600_000).toFixed(1);
+  const siteUrl = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app/";
+  const text = [
+    `📊 <b>Ani3Lix Live Status</b>`,
+    ``,
+    `👥 <b>Currently Watching / Online:</b> ${activeUsers} user${activeUsers === 1 ? "" : "s"}`,
+    `🔥 <b>Peak Today:</b> ${peakActiveToday} user${peakActiveToday === 1 ? "" : "s"}`,
+    `⏱️ <b>Uptime:</b> ${uptimeHrs}h`,
+    ``,
+    `🔗 <a href="${siteUrl}">Open Ani3Lix</a>`,
+  ].join("\n");
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: channelId,
+        text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[telegram] Broadcast failed:", res.status, errText.slice(0, 200));
+    } else {
+      console.log(`[telegram] Broadcast sent (active: ${activeUsers}, peak: ${peakActiveToday})`);
+    }
+  } catch (err) {
+    console.error("[telegram] Broadcast error:", err.message);
+  }
+}
+
 // Simple in-memory TTL cache for AniList responses
 const cache = new Map();
 function getCached(key) {
@@ -961,6 +1030,19 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         mode: ANIVEXA_API_URL ? "external" : "embedded",
         anivexaApiUrl: ANIVEXA_API_URL || "in-process",
+        activeUsers: pruneAndCountActiveUsers(),
+      });
+    }
+    if (pathname === "/api/ping") {
+      const sid = urlObj.searchParams.get("sid") || "";
+      const activeUsers = recordSessionPing(req, sid);
+      return sendJson(res, 200, { ok: true, activeUsers });
+    }
+    if (pathname === "/api/stats") {
+      return sendJson(res, 200, {
+        activeUsers: pruneAndCountActiveUsers(),
+        peakToday: peakActiveToday,
+        uptimeHours: Number(((Date.now() - SERVER_START_MS) / 3600_000).toFixed(2)),
       });
     }
     if (pathname === "/api/config") {
@@ -1059,4 +1141,8 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(
     `Anivexa Web Server → http://0.0.0.0:${PORT} (API: ${ANIVEXA_API_URL || "embedded in-process"})`
   );
+  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
+    console.log("Telegram 3-hour active-user broadcast enabled.");
+    setInterval(sendTelegramStatsBroadcast, 3 * 3600_000);
+  }
 });

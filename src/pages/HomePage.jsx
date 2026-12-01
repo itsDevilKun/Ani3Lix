@@ -119,7 +119,7 @@ export default function HomePage({ navigate }) {
                 }`
               )
             }
-            onViewAll={() => navigate("/mylist")}
+            onViewAll={() => navigate("/profile?tab=history")}
           />
         );
       })()}

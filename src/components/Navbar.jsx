@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Flame, Compass, Bookmark, Play, X, Palette, Check, Calendar, Bell, User, Settings } from "lucide-react";
+import { Search, Flame, Compass, Play, X, Palette, Check, Calendar, Bell, User, Settings } from "lucide-react";
 import { searchAnime, pickTitle } from "../lib/api";
 import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
 import { getAniListAuth } from "../lib/anilistSync";
@@ -59,7 +59,6 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
     { path: "/", label: "Home", icon: Flame },
     { path: "/browse", label: "Catalog", icon: Compass },
     { path: "/schedule", label: "Schedule", icon: Calendar },
-    { path: "/mylist", label: "Watchlist", icon: Bookmark },
     { path: "/profile", label: "Profile", icon: User },
   ];
   const alAuth = getAniListAuth();
@@ -85,7 +84,8 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
             <nav className="hidden md:flex items-center gap-1.5">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const active = route === item.path;
+                const isProfile = item.path === "/profile";
+                const active = route === item.path || (isProfile && route === "/mylist");
                 return (
                   <button
                     key={item.path}
@@ -96,7 +96,15 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
                         : "text-zinc-300 hover:bg-white/10 hover:text-white"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    {isProfile && avatarUrl ? (
+                      <img
+                        src={avatarUrl}
+                        alt="Profile"
+                        className="h-4 w-4 rounded-full object-cover ring-1 ring-white/40"
+                      />
+                    ) : (
+                      <Icon className="h-4 w-4" />
+                    )}
                     {item.label}
                   </button>
                 );
@@ -262,16 +270,16 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
       </header>
 
       {/* Floating Frosted Glass Mobile Dock */}
-      <nav className="fixed bottom-3 left-3 right-3 z-50 flex md:hidden items-center justify-around rounded-full glass-panel px-1.5 py-1.5">
+      <nav className="fixed bottom-3 left-4 right-4 z-50 flex md:hidden items-center justify-around rounded-full glass-panel px-2 py-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const active = route === item.path;
           const isProfile = item.path === "/profile";
+          const active = route === item.path || (isProfile && route === "/mylist");
           return (
             <button
               key={item.path}
               onClick={() => navigate(item.path)}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[10px] font-semibold transition ${
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-semibold transition ${
                 active ? "glass-pill-active text-white" : "text-zinc-300"
               }`}
             >

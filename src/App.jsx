@@ -11,7 +11,6 @@ import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
-const MyListPage = lazy(() => import("./pages/MyListPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
@@ -183,10 +182,11 @@ export default function App() {
             <BrowsePage queryParams={loc.search} navigate={navigate} />
           ) : loc.path === "/schedule" ? (
             <SchedulePage navigate={navigate} />
-          ) : loc.path === "/mylist" ? (
-            <MyListPage navigate={navigate} />
-          ) : loc.path === "/profile" ? (
-            <ProfilePage navigate={navigate} />
+          ) : loc.path === "/profile" || loc.path === "/mylist" ? (
+            <ProfilePage
+              navigate={navigate}
+              initialTab={loc.search.get("tab") === "history" ? "history" : "watchlist"}
+            />
           ) : loc.path === "/settings" ? (
             <SettingsPage navigate={navigate} onOpenUpdates={() => setShowUpdateModal(true)} />
           ) : (

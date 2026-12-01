@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   User,
   Settings,
@@ -11,15 +11,19 @@ import {
   LogOut,
   Check,
   Edit3,
-  ChevronRight,
-  Play,
+  Download,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import {
   getWatchlist,
   getHistory,
+  removeHistoryItem,
+  clearHistory,
   getTotalWatchedEpisodesCount,
   getLocalProfile,
   setLocalProfile,
+  exportBackupData,
   importBackupData,
 } from "../lib/storage";
 import {
@@ -29,9 +33,9 @@ import {
   fetchAniListWatchlist,
 } from "../lib/anilistSync";
 import { useSiteConfig } from "../lib/config";
-import { pickTitle } from "../lib/api";
+import AnimeCard from "../components/AnimeCard";
 
-export default function ProfilePage({ navigate }) {
+export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const siteConfig = useSiteConfig();
   const [alAuth, setAlAuth] = useState(() => getAniListAuth());
   const [localProfile, setLocalProfileState] = useState(() => getLocalProfile());
@@ -39,13 +43,16 @@ export default function ProfilePage({ navigate }) {
   const [nameInput, setNameInput] = useState(localProfile.displayName);
   const [bioInput, setBioInput] = useState(localProfile.bio);
 
+  const [tab, setTab] = useState(initialTab);
+  const [watchlist, setWatchlist] = useState(() => getWatchlist());
+  const [history, setHistory] = useState(() => getHistory());
+
   const [showTokenBox, setShowTokenBox] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const fileInputRef = useRef(null);
 
-  const [watchlist, setWatchlist] = useState(() => getWatchlist());
-  const history = getHistory();
   const watchedEpsCount = getTotalWatchedEpisodesCount();
   const estHours = Math.round((watchedEpsCount * 24) / 60);
 
@@ -115,6 +122,34 @@ export default function ProfilePage({ navigate }) {
     saveAniListAuth(null);
     setAlAuth(null);
     notify("Disconnected AniList account");
+  }
+
+  function handleExport() {
+    const payload = exportBackupData();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ani3lix-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Backup exported!");
+  }
+
+  async function handleImport(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importBackupData(JSON.parse(text));
+      setWatchlist(getWatchlist());
+      setHistory(getHistory());
+      notify("Backup restored!");
+    } catch {
+      notify("Invalid backup JSON file");
+    } finally {
+      e.target.value = "";
+    }
   }
 
   const displayName = alAuth?.viewer?.name || localProfile.displayName;
@@ -219,10 +254,6 @@ export default function ProfilePage({ navigate }) {
             </div>
           </form>
         )}
-
-        {statusMsg && (
-          <p className="mt-3 text-xs font-semibold text-violet-300">{statusMsg}</p>
-        )}
       </section>
 
       {/* Stats Grid */}
@@ -258,12 +289,12 @@ export default function ProfilePage({ navigate }) {
       </section>
 
       {/* AniList Account Sync */}
-      <section className="rounded-2xl glass-panel p-5 space-y-4">
+      <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-white">AniList Account Sync</h2>
+            <h2 className="text-sm sm:text-base font-bold text-white">AniList Account Sync</h2>
             <p className="text-xs text-zinc-400">
-              Sync your Watching & Planning list and auto-update episode progress.
+              Sync your Watching/Planning list and auto-update episode progress.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -273,15 +304,15 @@ export default function ProfilePage({ navigate }) {
                   type="button"
                   disabled={syncing}
                   onClick={handlePullAniList}
-                  className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-                  Sync Watchlist
+                  Pull List
                 </button>
                 <button
                   type="button"
                   onClick={handleDisconnect}
-                  className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-1.5 text-xs font-semibold text-zinc-300 hover:text-rose-300"
+                  className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-rose-300"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Disconnect
@@ -292,7 +323,7 @@ export default function ProfilePage({ navigate }) {
                 <button
                   type="button"
                   onClick={handleConnectOAuth}
-                  className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-4 py-1.5 text-xs font-bold text-white"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   Connect AniList
@@ -317,13 +348,13 @@ export default function ProfilePage({ navigate }) {
               type="password"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Paste AniList Access Token (or set ANILIST_CLIENT_ID in Railway)"
-              className="flex-1 rounded-xl glass-pill px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+              placeholder="Paste AniList Access Token (or set ANILIST_CLIENT_ID in Railway)..."
+              className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
             />
             <button
               type="submit"
               disabled={syncing}
-              className="rounded-xl glass-pill-active px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+              className="rounded-xl glass-pill-active px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
               {syncing ? "Verifying..." : "Save Token"}
             </button>
@@ -331,52 +362,128 @@ export default function ProfilePage({ navigate }) {
         )}
       </section>
 
-      {/* Recent Activity */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Recent Watch Activity</h2>
+      {/* Watchlist & History Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate("/mylist")}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-violet-300 hover:text-white"
+            onClick={() => setTab("watchlist")}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+              tab === "watchlist"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
+            }`}
           >
-            Open Watchlist & History <ChevronRight className="h-3.5 w-3.5" />
+            <Bookmark className="h-4 w-4" />
+            Watchlist ({watchlist.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("history")}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+              tab === "history"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
+            }`}
+          >
+            <Clock className="h-4 w-4" />
+            History ({history.length})
           </button>
         </div>
 
-        {history.length === 0 ? (
-          <div className="rounded-2xl glass-panel p-8 text-center text-xs text-zinc-400">
-            No watch history yet. Start watching an anime to track your progress here!
+        <div className="flex flex-wrap items-center gap-2">
+          {statusMsg && (
+            <span className="text-xs font-semibold text-emerald-400">{statusMsg}</span>
+          )}
+          <button
+            type="button"
+            onClick={handleExport}
+            className="flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-zinc-200 hover:text-white"
+          >
+            <Download className="h-3.5 w-3.5" /> Export
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-zinc-200 hover:text-white"
+          >
+            <Upload className="h-3.5 w-3.5" /> Import
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImport}
+            className="hidden"
+          />
+
+          {tab === "history" && history.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                clearHistory();
+                setHistory([]);
+                notify("History cleared");
+              }}
+              className="flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-rose-300"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Watchlist / History Grid */}
+      {tab === "watchlist" ? (
+        watchlist.length === 0 ? (
+          <div className="rounded-2xl glass-panel p-12 text-center text-zinc-400">
+            Your watchlist is empty. Open any anime and click "Add to List" to save it here.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-            {history.slice(0, 6).map((item) => (
-              <button
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {watchlist.map((item) => (
+              <AnimeCard
                 key={item.id}
-                type="button"
-                onClick={() => navigate(`/watch/${item.id}?ep=${item.episodeNumber || 1}`)}
-                className="group overflow-hidden rounded-2xl glass-card text-left transition hover:-translate-y-0.5"
-              >
-                <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
-                  <img
-                    src={item.coverImage?.extraLarge || item.coverImage?.large}
-                    alt={pickTitle(item.title)}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2.5">
-                    <span className="inline-flex items-center gap-1 rounded-full glass-pill-active px-2 py-0.5 text-[10px] font-semibold text-white">
-                      <Play className="h-2.5 w-2.5 fill-current" /> Ep {item.episodeNumber || 1}
-                    </span>
-                  </div>
-                </div>
-                <p className="truncate p-2 text-xs font-semibold text-zinc-100">
-                  {pickTitle(item.title)}
-                </p>
-              </button>
+                anime={item}
+                onClick={() => navigate(`/watch/${item.id}`)}
+              />
             ))}
           </div>
-        )}
-      </section>
+        )
+      ) : history.length === 0 ? (
+        <div className="rounded-2xl glass-panel p-12 text-center text-zinc-400">
+          No watch history yet. Start watching an episode and your progress will be saved here.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {history.map((item) => (
+            <div key={item.id} className="relative group">
+              <AnimeCard
+                anime={item}
+                subtitle={`Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`}
+                onClick={() =>
+                  navigate(
+                    `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
+                      item.audio || "sub"
+                    }`
+                  )
+                }
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHistory(removeHistoryItem(item.id));
+                }}
+                title="Remove from history"
+                className="absolute right-2 top-2 z-10 rounded-full bg-black/75 p-1.5 text-zinc-300 opacity-0 transition group-hover:opacity-100 hover:bg-violet-600 hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

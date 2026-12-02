@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
+import { Redis } from "@upstash/redis";
+import { Ratelimit } from "@upstash/ratelimit";
 
 // Enable in-memory + disk caching in Anivexa-API by default unless explicitly disabled
 if (!process.env.CACHE_ENABLED) {
@@ -88,11 +90,30 @@ function recordSessionPing(req, sid) {
   return pruneAndCountActiveUsers();
 }
 
-// Sliding-window rate limiter per IP + route bucket
+// Distributed Upstash Ratelimit (with in-memory sliding-window fallback)
+const upstashLimiters = new Map();
 const rateBuckets = new Map();
-function checkRateLimit(bucket, req, maxRequests, windowMs = 60_000) {
+
+function getUpstashLimiter(bucket, maxRequests, windowMs) {
+  if (!CLOUD_ENABLED) return null;
+  const cacheKey = `${bucket}:${maxRequests}:${windowMs}`;
+  let limiter = upstashLimiters.get(cacheKey);
+  if (!limiter) {
+    const windowSec = Math.max(1, Math.round(windowMs / 1000));
+    limiter = new Ratelimit({
+      redis: Redis.fromEnv(),
+      limiter: Ratelimit.slidingWindow(maxRequests, `${windowSec} s`),
+      prefix: `ani3lix:rl:${bucket}`,
+      ephemeralCache: new Map(),
+    });
+    upstashLimiters.set(cacheKey, limiter);
+  }
+  return limiter;
+}
+
+function checkMemoryRateLimit(bucket, ip, maxRequests, windowMs) {
   const now = Date.now();
-  const key = `${bucket}:${getClientIp(req)}`;
+  const key = `${bucket}:${ip}`;
   if (rateBuckets.size > 20_000) {
     for (const [k, v] of rateBuckets.entries()) {
       if (now > v.resetAt) rateBuckets.delete(k);
@@ -105,6 +126,20 @@ function checkRateLimit(bucket, req, maxRequests, windowMs = 60_000) {
   }
   entry.count += 1;
   return entry.count <= maxRequests;
+}
+
+async function checkRateLimit(bucket, req, maxRequests, windowMs = 60_000) {
+  const ip = getClientIp(req);
+  const limiter = getUpstashLimiter(bucket, maxRequests, windowMs);
+  if (limiter) {
+    try {
+      const { success } = await limiter.limit(ip);
+      return success;
+    } catch {
+      // Fall back to local memory limiter if Redis is temporarily unavailable
+    }
+  }
+  return checkMemoryRateLimit(bucket, ip, maxRequests, windowMs);
 }
 
 async function sendTelegramStatsBroadcast() {
@@ -1578,7 +1613,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (pathname === "/api/ping") {
-      if (!checkRateLimit("ping", req, 30, 60_000)) {
+      if (!(await checkRateLimit("ping", req, 30, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       const sid = urlObj.searchParams.get("sid") || "";
@@ -1616,7 +1651,7 @@ const server = http.createServer(async (req, res) => {
       if (!CLOUD_ENABLED) {
         return sendJson(res, 503, { error: "Cloud accounts require UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN" });
       }
-      if (!checkRateLimit("auth", req, 15, 60_000)) {
+      if (!(await checkRateLimit("auth", req, 15, 60_000))) {
         return sendJson(res, 429, { error: "Too many auth requests, try again in a minute" });
       }
       const raw = await readRequestBodyWithLimit(req, 256 * 1024);
@@ -1651,7 +1686,7 @@ const server = http.createServer(async (req, res) => {
       if (!CLOUD_ENABLED) {
         return sendJson(res, 503, { error: "Cloud accounts require UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN" });
       }
-      if (!checkRateLimit("auth", req, 20, 60_000)) {
+      if (!(await checkRateLimit("auth", req, 20, 60_000))) {
         return sendJson(res, 429, { error: "Too many login attempts, try again in a minute" });
       }
       const raw = await readRequestBodyWithLimit(req, MAX_SYNC_BODY_BYTES);
@@ -1689,7 +1724,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { syncData });
       }
       if (req.method === "POST") {
-        if (!checkRateLimit("cloudsync", req, 60, 60_000)) {
+        if (!(await checkRateLimit("cloudsync", req, 60, 60_000))) {
           return sendJson(res, 429, { error: "Rate limit exceeded" });
         }
         const raw = await readRequestBodyWithLimit(req, 256 * 1024);
@@ -1734,7 +1769,7 @@ const server = http.createServer(async (req, res) => {
         if (!CLOUD_ENABLED) {
           return sendJson(res, 503, { error: "Cloud comments require Upstash Redis" });
         }
-        if (!checkRateLimit("comments", req, 15, 60_000)) {
+        if (!(await checkRateLimit("comments", req, 15, 60_000))) {
           return sendJson(res, 429, { error: "Posting too fast — wait a moment" });
         }
         const raw = await readRequestBodyWithLimit(req, 8 * 1024);
@@ -1774,7 +1809,7 @@ const server = http.createServer(async (req, res) => {
       return await handleAniListSchedule(res);
     }
     if (pathname === "/api/anilist/sync" && req.method === "POST") {
-      if (!checkRateLimit("sync", req, 60, 60_000)) {
+      if (!(await checkRateLimit("sync", req, 60, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       const auth = req.headers.authorization || "";
@@ -1823,25 +1858,25 @@ const server = http.createServer(async (req, res) => {
       return await handleAniSkip(skipMatch[1], skipMatch[2], res);
     }
     if (pathname.startsWith("/api/engine") || pathname.startsWith("/api/anivexa")) {
-      if (!checkRateLimit("engine", req, 90, 60_000)) {
+      if (!(await checkRateLimit("engine", req, 90, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       return await handleAnivexaForward(req, res, pathname, search);
     }
     if (pathname === "/api/proxy/stream") {
-      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+      if (!(await checkRateLimit("proxy", req, 360, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       return await handleStreamProxy(req, res, urlObj);
     }
     if (pathname === "/api/proxy/flix") {
-      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+      if (!(await checkRateLimit("proxy", req, 360, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       return await handleFlixManifestProxy(res, urlObj);
     }
     if (pathname === "/api/proxy/flix-seg") {
-      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+      if (!(await checkRateLimit("proxy", req, 360, 60_000))) {
         return sendJson(res, 429, { error: "Rate limit exceeded" });
       }
       return await handleFlixSegmentProxy(res, urlObj);

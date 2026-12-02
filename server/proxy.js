@@ -1708,6 +1708,62 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, updatedAt: syncData.updatedAt });
       }
     }
+    const commentsMatch = pathname.match(/^\/api\/comments\/(\d+)\/(\d+(?:\.\d+)?)$/);
+    if (commentsMatch) {
+      const [, cAnimeId, cEp] = commentsMatch;
+      const listKey = `ani3lix:comments:${cAnimeId}:${cEp}`;
+      if (req.method === "GET") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 200, { comments: [], cloudEnabled: false });
+        }
+        const rawItems = await redisCmd(["LRANGE", listKey, 0, 99]);
+        const comments = Array.isArray(rawItems)
+          ? rawItems
+              .map((s) => {
+                try {
+                  return JSON.parse(s);
+                } catch {
+                  return null;
+                }
+              })
+              .filter(Boolean)
+          : [];
+        return sendJson(res, 200, { comments, cloudEnabled: true });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 503, { error: "Cloud comments require Upstash Redis" });
+        }
+        if (!checkRateLimit("comments", req, 15, 60_000)) {
+          return sendJson(res, 429, { error: "Posting too fast — wait a moment" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 8 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const text = String(body?.text || "").trim();
+        if (!text || text.length > 500) {
+          return sendJson(res, 400, { error: "Comment must be 1-500 characters" });
+        }
+        const verifiedUser = verifyAuthToken(req.headers.authorization);
+        const author = verifiedUser
+          ? `@${verifiedUser}`
+          : String(body?.author || "").trim().slice(0, 28) || "Viewer";
+        const comment = {
+          id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
+          author,
+          verified: Boolean(verifiedUser),
+          text,
+          createdAt: Date.now(),
+        };
+        await redisCmd(["LPUSH", listKey, JSON.stringify(comment)]);
+        await redisCmd(["LTRIM", listKey, 0, 99]);
+        return sendJson(res, 201, { comment });
+      }
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

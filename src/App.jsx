@@ -7,6 +7,7 @@ import { fetchUpdates } from "./lib/api";
 import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
 import { DEFAULT_SITE_CONFIG, SiteConfigContext, isSafeHttpUrl } from "./lib/config";
 import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
+import { initTelegramMiniApp } from "./lib/telegram";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -42,6 +43,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const startRoute = initTelegramMiniApp();
+    if (startRoute && window.location.pathname === "/") {
+      window.history.replaceState({}, "", startRoute);
+      setLoc(parseLocation());
+    }
     consumeOAuthHashIfPresent().catch(() => {});
     // Active user heartbeat for live stats & Telegram broadcast
     let sid = "";

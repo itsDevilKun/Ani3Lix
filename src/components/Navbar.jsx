@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Search, Flame, Compass, Play, X, Calendar, Bell, User, Settings } from "lucide-react";
 import { searchAnime, pickTitle } from "../lib/api";
 import { getAniListAuth } from "../lib/anilistSync";
+import { getTelegramUser } from "../lib/telegram";
 
 export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates }) {
   const [query, setQuery] = useState("");
@@ -55,7 +56,8 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
     { path: "/profile", label: "Profile", icon: User },
   ];
   const alAuth = getAniListAuth();
-  const avatarUrl = alAuth?.viewer?.avatar?.medium;
+  const tgUser = getTelegramUser();
+  const avatarUrl = alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
 
   return (
     <>

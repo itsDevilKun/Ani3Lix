@@ -24,6 +24,13 @@ function safeWrite(key, value) {
   }
 }
 
+export const WATCHLIST_STATUSES = [
+  { id: "watching", label: "Watching" },
+  { id: "planning", label: "Plan to Watch" },
+  { id: "completed", label: "Completed" },
+  { id: "on_hold", label: "On Hold" },
+];
+
 export function getWatchlist() {
   return safeRead(WATCHLIST_KEY, []);
 }
@@ -32,7 +39,33 @@ export function isInWatchlist(animeId) {
   return getWatchlist().some((item) => Number(item.id) === Number(animeId));
 }
 
-export function toggleWatchlist(anime) {
+export function getWatchlistStatus(animeId) {
+  const found = getWatchlist().find((item) => Number(item.id) === Number(animeId));
+  return found ? found.listStatus || "watching" : "";
+}
+
+export function setWatchlistStatus(anime, listStatus = "watching") {
+  const list = getWatchlist();
+  const id = Number(anime.id);
+  const existing = list.find((item) => Number(item.id) === id);
+  const entry = {
+    ...(existing || {}),
+    id,
+    title: anime.title,
+    coverImage: anime.coverImage,
+    format: anime.format,
+    episodes: anime.episodes,
+    averageScore: anime.averageScore,
+    status: anime.status,
+    listStatus,
+    addedAt: existing?.addedAt || Date.now(),
+  };
+  const next = [entry, ...list.filter((item) => Number(item.id) !== id)];
+  safeWrite(WATCHLIST_KEY, next);
+  return next;
+}
+
+export function toggleWatchlist(anime, listStatus = "watching") {
   const list = getWatchlist();
   const id = Number(anime.id);
   const exists = list.some((item) => Number(item.id) === id);
@@ -47,6 +80,7 @@ export function toggleWatchlist(anime) {
           episodes: anime.episodes,
           averageScore: anime.averageScore,
           status: anime.status,
+          listStatus,
           addedAt: Date.now(),
         },
         ...list,
@@ -103,6 +137,8 @@ export function getPlayerPrefs() {
     epViewMode: "grid",
     volume: 1,
     subSize: "md",
+    subBg: "box",
+    subOffset: "normal",
     ...safeRead(PLAYER_PREFS_KEY, {}),
   };
 }
@@ -163,6 +199,33 @@ export function markEpisodeWatched(animeId, epNumber) {
   return next;
 }
 
+export function toggleEpisodeWatched(animeId, epNumber) {
+  const key = String(animeId);
+  const num = Number(epNumber);
+  if (!Number.isFinite(num)) return [];
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  const current = Array.isArray(all[key]) ? all[key] : [];
+  const next = current.includes(num) ? current.filter((n) => n !== num) : [...current, num];
+  all[key] = next;
+  safeWrite(WATCHED_EPS_KEY, all);
+  return next;
+}
+
+export function markEpisodesUpTo(animeId, epNumbers = []) {
+  const key = String(animeId);
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  const current = Array.isArray(all[key]) ? all[key] : [];
+  const set = new Set(current);
+  for (const n of epNumbers) {
+    const num = Number(n);
+    if (Number.isFinite(num)) set.add(num);
+  }
+  const next = Array.from(set);
+  all[key] = next;
+  safeWrite(WATCHED_EPS_KEY, all);
+  return next;
+}
+
 export function exportBackupData() {
   return {
     app: "Ani3Lix",
@@ -191,6 +254,9 @@ function sanitizeImportedAnime(item) {
     episodes: Number.isFinite(Number(item.episodes)) ? Number(item.episodes) : undefined,
     averageScore: Number.isFinite(Number(item.averageScore)) ? Number(item.averageScore) : undefined,
     status: typeof item.status === "string" ? item.status.slice(0, 24) : undefined,
+    listStatus: ["watching", "planning", "completed", "on_hold"].includes(item.listStatus)
+      ? item.listStatus
+      : "watching",
     addedAt: Number.isFinite(Number(item.addedAt)) ? Number(item.addedAt) : Date.now(),
   };
   if (Number.isFinite(Number(item.episodeNumber))) {
@@ -233,6 +299,8 @@ export function importBackupData(data) {
     if (p.defaultAudio === "sub" || p.defaultAudio === "dub") safePrefs.defaultAudio = p.defaultAudio;
     if (p.epViewMode === "grid" || p.epViewMode === "list") safePrefs.epViewMode = p.epViewMode;
     if (["sm", "md", "lg"].includes(p.subSize)) safePrefs.subSize = p.subSize;
+    if (["box", "outline"].includes(p.subBg)) safePrefs.subBg = p.subBg;
+    if (["normal", "raised"].includes(p.subOffset)) safePrefs.subOffset = p.subOffset;
     if (Number.isFinite(Number(p.volume))) safePrefs.volume = Math.min(1, Math.max(0, Number(p.volume)));
     setPlayerPrefs(safePrefs);
   }

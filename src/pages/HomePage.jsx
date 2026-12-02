@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film } from "lucide-react";
-import { fetchHome } from "../lib/api";
-import { getHistory } from "../lib/storage";
+import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X } from "lucide-react";
+import { fetchHome, pickTitle } from "../lib/api";
+import { getHistory, getWatchlist } from "../lib/storage";
 import { useSiteConfig } from "../lib/config";
 import HeroSpotlight from "../components/HeroSpotlight";
 import AnimeCard from "../components/AnimeCard";
@@ -48,10 +48,13 @@ export default function HomePage({ navigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [history, setHistory] = useState([]);
+  const [watchlist, setWatchlist] = useState([]);
+  const [dismissedAlert, setDismissedAlert] = useState(false);
   const [rankTab, setRankTab] = useState("topAiring");
 
   useEffect(() => {
     setHistory(getHistory());
+    setWatchlist(getWatchlist());
     fetchHome()
       .then(setData)
       .catch((err) => setError(err.message))
@@ -92,7 +95,7 @@ export default function HomePage({ navigate }) {
     <div className="space-y-8 sm:space-y-12">
       <HeroSpotlight items={data?.trending || []} onWatch={(id) => navigate(`/watch/${id}`)} />
 
-      {history.length > 0 && (() => {
+      {(() => {
         const latestEpMap = new Map();
         for (const list of [data?.latestAiring, data?.trending, data?.seasonal]) {
           for (const m of list || []) {
@@ -100,27 +103,87 @@ export default function HomePage({ navigate }) {
             if (ep > (latestEpMap.get(m.id) || 0)) latestEpMap.set(m.id, ep);
           }
         }
-        return (
-          <SectionRow
-            title="Continue Watching"
-            icon={Clock}
-            items={history.slice(0, 8)}
-            renderSubtitle={(item) => {
-              const latest = latestEpMap.get(Number(item.id)) || 0;
-              if (latest > Number(item.episodeNumber || 0)) {
-                return `New: Ep ${latest}`;
-              }
-              return `Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`;
-            }}
-            onSelect={(item) =>
-              navigate(
-                `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
-                  item.audio || "sub"
-                }`
-              )
+
+        // Find newly aired episodes for anime the user is actively watching
+        const newRelease = !dismissedAlert && (() => {
+          for (const h of history) {
+            const latest = latestEpMap.get(Number(h.id)) || 0;
+            if (latest > Number(h.episodeNumber || 0)) {
+              return { id: h.id, title: pickTitle(h.title), ep: latest, audio: h.audio || "sub" };
             }
-            onViewAll={() => navigate("/profile?tab=history")}
-          />
+          }
+          for (const w of watchlist) {
+            if ((w.listStatus || "watching") !== "watching") continue;
+            const latest = latestEpMap.get(Number(w.id)) || 0;
+            if (latest > 0) {
+              return { id: w.id, title: pickTitle(w.title), ep: latest, audio: "sub" };
+            }
+          }
+          return null;
+        })();
+
+        return (
+          <>
+            {newRelease && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl glass-panel border border-violet-400/30 px-4 py-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl glass-pill-active text-white">
+                    <BellRing className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-violet-300 uppercase tracking-wider">
+                      New Episode Aired
+                    </p>
+                    <p className="truncate text-xs sm:text-sm font-semibold text-white">
+                      {newRelease.title} — Episode {newRelease.ep} is ready
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/watch/${newRelease.id}?ep=${newRelease.ep}&audio=${newRelease.audio}`)
+                    }
+                    className="rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white"
+                  >
+                    Watch Ep {newRelease.ep}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedAlert(true)}
+                    aria-label="Dismiss airing alert"
+                    className="rounded-full glass-pill p-1.5 text-zinc-400 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {history.length > 0 && (
+              <SectionRow
+                title="Continue Watching"
+                icon={Clock}
+                items={history.slice(0, 8)}
+                renderSubtitle={(item) => {
+                  const latest = latestEpMap.get(Number(item.id)) || 0;
+                  if (latest > Number(item.episodeNumber || 0)) {
+                    return `New: Ep ${latest}`;
+                  }
+                  return `Ep ${item.episodeNumber} • ${item.audio?.toUpperCase() || "SUB"}`;
+                }}
+                onSelect={(item) =>
+                  navigate(
+                    `/watch/${item.id}?ep=${item.episodeNumber}&provider=${item.provider || ""}&audio=${
+                      item.audio || "sub"
+                    }`
+                  )
+                }
+                onViewAll={() => navigate("/profile?tab=history")}
+              />
+            )}
+          </>
         );
       })()}
 

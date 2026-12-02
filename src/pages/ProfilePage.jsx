@@ -16,7 +16,9 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  WATCHLIST_STATUSES,
   getWatchlist,
+  setWatchlistStatus,
   getHistory,
   removeHistoryItem,
   clearHistory,
@@ -26,6 +28,7 @@ import {
   exportBackupData,
   importBackupData,
 } from "../lib/storage";
+import { getTelegramUser } from "../lib/telegram";
 import {
   getAniListAuth,
   saveAniListAuth,
@@ -44,6 +47,7 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const [bioInput, setBioInput] = useState(localProfile.bio);
 
   const [tab, setTab] = useState(initialTab);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [watchlist, setWatchlist] = useState(() => getWatchlist());
   const [history, setHistory] = useState(() => getHistory());
 
@@ -152,8 +156,13 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
     }
   }
 
-  const displayName = alAuth?.viewer?.name || localProfile.displayName;
-  const avatarUrl = alAuth?.viewer?.avatar?.medium;
+  const tgUser = getTelegramUser();
+  const displayName = alAuth?.viewer?.name || tgUser?.name || localProfile.displayName;
+  const avatarUrl = alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
+  const filteredWatchlist =
+    statusFilter === "all"
+      ? watchlist
+      : watchlist.filter((item) => (item.listStatus || "watching") === statusFilter);
 
   return (
     <div className="space-y-6">
@@ -181,6 +190,10 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
                 {alAuth?.viewer ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                     <Check className="h-3 w-3" /> AniList Synced
+                  </span>
+                ) : tgUser ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 border border-sky-400/30 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+                    <User className="h-3 w-3" /> Telegram{tgUser.username ? ` @${tgUser.username}` : ""}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full glass-pill px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
@@ -440,14 +453,72 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
             Your watchlist is empty. Open any anime and click "Add to List" to save it here.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {watchlist.map((item) => (
-              <AnimeCard
-                key={item.id}
-                anime={item}
-                onClick={() => navigate(`/watch/${item.id}`)}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  statusFilter === "all" ? "glass-pill-active text-white" : "glass-pill text-zinc-300 hover:text-white"
+                }`}
+              >
+                All ({watchlist.length})
+              </button>
+              {WATCHLIST_STATUSES.map((st) => {
+                const count = watchlist.filter((i) => (i.listStatus || "watching") === st.id).length;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStatusFilter(st.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      statusFilter === st.id
+                        ? "glass-pill-active text-white"
+                        : "glass-pill text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    {st.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredWatchlist.length === 0 ? (
+              <div className="rounded-2xl glass-panel p-10 text-center text-xs text-zinc-400">
+                No anime in this category yet.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {filteredWatchlist.map((item) => {
+                  const curSt = item.listStatus || "watching";
+                  const curLabel = WATCHLIST_STATUSES.find((s) => s.id === curSt)?.label || "Watching";
+                  return (
+                    <div key={item.id} className="space-y-1.5">
+                      <AnimeCard
+                        anime={item}
+                        subtitle={curLabel}
+                        onClick={() => navigate(`/watch/${item.id}`)}
+                      />
+                      <select
+                        value={curSt}
+                        onChange={(e) => {
+                          setWatchlist(setWatchlistStatus(item, e.target.value));
+                          notify("List category updated");
+                        }}
+                        aria-label={`Status for ${item.title?.english || item.title?.romaji || "anime"}`}
+                        className="w-full rounded-xl border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-medium text-zinc-200 outline-none focus:border-violet-400"
+                      >
+                        {WATCHLIST_STATUSES.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )
       ) : history.length === 0 ? (

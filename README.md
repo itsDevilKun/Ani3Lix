@@ -30,8 +30,8 @@
 
 - **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Violet Night*, *Crimson Rose*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
 - **Custom Frosted-Glass Video Player**:
-  - Built on `hls.js` with quality level switching, playback speed (`0.75x`–`2x`), PiP, **Theater Mode**, and desktop volume slider.
-  - Mobile double-tap seek (`±10s`), fullscreen landscape orientation lock, and `S / M / L` subtitle sizing.
+  - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
+  - Mobile double-tap seek (`±10s`), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.
   - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback + **Auto-Next 5s Countdown** overlay.
   - Automatic **Dub** English audio track selection on dual-audio HLS streams + in-player audio track switcher.
   - Automatic server & embed fallback if a source fails.
@@ -44,11 +44,11 @@
   - Decrypts **FlixCloud** playlists and unwraps `HD-2` PNG/WebP image-wrapped segments.
   - Converts `.srt`, `.ass`, and `.ssa` subtitles to WebVTT on the fly and renders them via a reliable HTML overlay.
 - **Discovery, Schedule, Cast & Discussion**:
-  - **Home**: Hero spotlight carousel, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*).
+  - **Home**: Hero spotlight carousel, **New Episode Aired** alerts banner, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*).
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
-  - **Watch Page**: **AniZip** episode titles & thumbnails, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Episode Discussion** (Giscus / Disqus / local notes).
-  - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), customize your local profile name/bio, connect & sync your **AniList** account, manage your saved Watchlist and Watch History, and Export/Import JSON backups.
+  - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** episode badges, manual watched toggle & *"Mark 1-X watched"*, 1-tap **Share** button, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Episode Discussion** (Giscus / Disqus / local notes).
+  - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), auto-detect **Telegram Mini App** user name/avatar & deep links (`startapp=watch_<id>_<ep>`), filter Watchlist by status (**Watching**, **Plan to Watch**, **Completed**, **On Hold**), connect & sync your **AniList** account, and Export/Import JSON backups.
   - **Settings (`/settings`)**: Centralized controls for the 6 live themes, default audio (`Sub`/`Dub`), Auto-Next, Auto-Skip OP/ED, subtitle size (`S`/`M`/`L`), episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
   - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
@@ -107,6 +107,7 @@ Unified Server (server/proxy.js)
 | `TELEGRAM_CHANNEL_ID` | — | Telegram channel (`@channel` or `-100...`) where bot is Admin |
 | `TELEGRAM_ADMIN_IDS` | — | Comma-separated Telegram user IDs allowed to run bot admin commands (`/broadcast`, `/announce`, `/stats`, `/toggleads`, `/clearcache`) |
 | `PUBLIC_SITE_URL` | `https://ani3lix.up.railway.app/` | Link included in Telegram status broadcasts |
+| `TELEGRAM_CHANNEL_URL` | — | Optional invite link (`https://t.me/...`) shown in Settings → About |
 | `ANIVEXA_API_URL` | *(embedded)* | Set only if pointing to an external Anivexa-API instance |
 
 ---

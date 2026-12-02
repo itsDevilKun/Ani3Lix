@@ -7,6 +7,7 @@ export const DEFAULT_SITE_CONFIG = {
   nativeHtml: "",
   headScript: "",
   supportUrl: "",
+  telegramChannelUrl: "",
   anilistClientId: "",
   disqusShortname: "",
   giscusRepo: "",

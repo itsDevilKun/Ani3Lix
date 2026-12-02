@@ -1513,6 +1513,7 @@ const server = http.createServer(async (req, res) => {
         nativeHtml: adEnabled ? process.env.AD_NATIVE_HTML || "" : "",
         headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
         supportUrl: process.env.SUPPORT_URL || "",
+        telegramChannelUrl: process.env.TELEGRAM_CHANNEL_URL || "",
         anilistClientId: process.env.ANILIST_CLIENT_ID || "",
         disqusShortname: process.env.DISQUS_SHORTNAME || "",
         giscusRepo: process.env.GISCUS_REPO || "",

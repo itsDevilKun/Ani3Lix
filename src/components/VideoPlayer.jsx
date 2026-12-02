@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import Hls from "hls.js";
 import {
   Play,
   Pause,
@@ -19,6 +18,9 @@ import {
   FastForward,
   MonitorPlay,
   RectangleHorizontal,
+  HelpCircle,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
 import { getPlayerPrefs, setPlayerPrefs } from "../lib/storage";
@@ -89,6 +91,7 @@ export default function VideoPlayer({
   initialTime = 0,
   onProgress,
   onSourceError,
+  onRetryNext,
   loading,
   error,
 }) {
@@ -97,6 +100,8 @@ export default function VideoPlayer({
   const hlsRef = useRef(null);
   const hideTimerRef = useRef(null);
   const lastTapRef = useRef({ time: 0, side: null });
+  const holdTimerRef = useRef(null);
+  const holdingSpeedRef = useRef(false);
   const onSourceErrorRef = useRef(onSourceError);
   onSourceErrorRef.current = onSourceError;
 
@@ -116,7 +121,11 @@ export default function VideoPlayer({
   const [volume, setVolume] = useState(initialPrefs.volume ?? 1);
   const [autoSkip, setAutoSkip] = useState(Boolean(initialPrefs.autoSkip));
   const [subSize, setSubSize] = useState(initialPrefs.subSize || "md");
+  const [subBg, setSubBg] = useState(initialPrefs.subBg || "box");
+  const [subOffset, setSubOffset] = useState(initialPrefs.subOffset || "normal");
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [speedBoost, setSpeedBoost] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
@@ -218,65 +227,104 @@ export default function VideoPlayer({
       }
     };
 
-    if (source.isM3U8 && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        startFragPrefetch: true,
-        maxBufferLength: 30,
-        manifestLoadingTimeOut: 10000,
-        fragLoadingTimeOut: 15000,
-      });
-      hlsRef.current = hls;
-      hls.loadSource(proxiedUrl);
-      hls.attachMedia(video);
+    let cancelled = false;
+    let videoCleanups = null;
 
-      const syncAudioTrack = (tracks) => {
-        if (!Array.isArray(tracks) || tracks.length === 0) return;
-        setAudioTracks(tracks);
-        const targetIdx = tracks.findIndex((t) => {
-          const label = `${t.lang || ""} ${t.name || ""}`;
-          return preferredAudio === "dub"
-            ? /\b(eng|en|english|dub)\b/i.test(label)
-            : /\b(jpn|ja|jap|native|orig|sub)\b/i.test(label);
-        });
-        if (targetIdx >= 0) {
-          hls.audioTrack = targetIdx;
-          setCurrentAudioTrack(targetIdx);
-        } else {
-          setCurrentAudioTrack(hls.audioTrack);
-        }
-      };
-
-      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
-        syncAudioTrack(data.audioTracks || hls.audioTracks || []);
-      });
-
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-        setLevels(data.levels || []);
-        syncAudioTrack(hls.audioTracks || []);
-        setBuffering(false);
-        seekInitial();
-        video.play().catch(() => {});
-      });
-
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
+    if (source.isM3U8) {
+      import("hls.js")
+        .then(({ default: Hls }) => {
+          if (cancelled || !videoRef.current) return;
+          if (!Hls.isSupported()) {
+            video.src = proxiedUrl;
+            const onLoaded = () => {
+              setBuffering(false);
+              seekInitial();
+              video.play().catch(() => {});
+            };
+            const onErr = () => {
+              if (onSourceErrorRef.current?.()) return;
+              setBuffering(false);
+              setPlayerError("Failed to load HLS stream — try another server or provider below.");
+            };
+            video.addEventListener("loadedmetadata", onLoaded);
+            video.addEventListener("error", onErr);
+            videoCleanups = () => {
+              video.removeEventListener("loadedmetadata", onLoaded);
+              video.removeEventListener("error", onErr);
+              video.removeAttribute("src");
+              video.load();
+            };
             return;
           }
-          if (onSourceErrorRef.current?.()) {
-            return;
-          }
+
+          const hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: false,
+            startFragPrefetch: true,
+            maxBufferLength: 30,
+            manifestLoadingTimeOut: 10000,
+            fragLoadingTimeOut: 15000,
+          });
+          hlsRef.current = hls;
+          hls.loadSource(proxiedUrl);
+          hls.attachMedia(video);
+
+          const syncAudioTrack = (tracks) => {
+            if (!Array.isArray(tracks) || tracks.length === 0) return;
+            setAudioTracks(tracks);
+            const targetIdx = tracks.findIndex((t) => {
+              const label = `${t.lang || ""} ${t.name || ""}`;
+              return preferredAudio === "dub"
+                ? /\b(eng|en|english|dub)\b/i.test(label)
+                : /\b(jpn|ja|jap|native|orig|sub)\b/i.test(label);
+            });
+            if (targetIdx >= 0) {
+              hls.audioTrack = targetIdx;
+              setCurrentAudioTrack(targetIdx);
+            } else {
+              setCurrentAudioTrack(hls.audioTrack);
+            }
+          };
+
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
+            syncAudioTrack(data.audioTracks || hls.audioTracks || []);
+          });
+
+          hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
+            setLevels(data.levels || []);
+            syncAudioTrack(hls.audioTracks || []);
+            setBuffering(false);
+            seekInitial();
+            video.play().catch(() => {});
+          });
+
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal) {
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                hls.recoverMediaError();
+                return;
+              }
+              if (onSourceErrorRef.current?.()) {
+                return;
+              }
+              setBuffering(false);
+              setPlayerError("Stream failed on this server — try another server or provider below.");
+            }
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
           setBuffering(false);
-          setPlayerError("Stream failed on this server — try another server or provider below.");
-        }
-      });
+          setPlayerError("Failed to initialize HLS player.");
+        });
 
       return () => {
-        hls.destroy();
-        hlsRef.current = null;
+        cancelled = true;
+        if (hlsRef.current) {
+          hlsRef.current.destroy();
+          hlsRef.current = null;
+        }
+        videoCleanups?.();
       };
     }
 
@@ -320,7 +368,10 @@ export default function VideoPlayer({
       const video = videoRef.current;
       if (!video) return;
 
-      if (e.code === "Space" || e.key.toLowerCase() === "k") {
+      if (e.key === "?") {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+      } else if (e.code === "Space" || e.key.toLowerCase() === "k") {
         e.preventDefault();
         togglePlay();
       } else if (e.key.toLowerCase() === "f") {
@@ -328,9 +379,9 @@ export default function VideoPlayer({
         toggleFullscreen();
       } else if (e.key.toLowerCase() === "m") {
         toggleMute();
-      } else if (e.code === "ArrowRight") {
+      } else if (e.code === "ArrowRight" || e.key.toLowerCase() === "l") {
         seekBy(10);
-      } else if (e.code === "ArrowLeft") {
+      } else if (e.code === "ArrowLeft" || e.key.toLowerCase() === "j") {
         seekBy(-10);
       }
     };
@@ -405,7 +456,31 @@ export default function VideoPlayer({
     }
   }
 
+  function startSpeedHold() {
+    clearTimeout(holdTimerRef.current);
+    holdingSpeedRef.current = false;
+    const video = videoRef.current;
+    if (!video || video.paused || useEmbed) return;
+    holdTimerRef.current = setTimeout(() => {
+      holdingSpeedRef.current = true;
+      if (videoRef.current) videoRef.current.playbackRate = 2;
+      setSpeedBoost(true);
+    }, 320);
+  }
+
+  function endSpeedHold() {
+    clearTimeout(holdTimerRef.current);
+    if (holdingSpeedRef.current) {
+      if (videoRef.current) videoRef.current.playbackRate = playbackRate;
+      setSpeedBoost(false);
+    }
+  }
+
   function handleStageClick(e) {
+    if (holdingSpeedRef.current) {
+      holdingSpeedRef.current = false;
+      return;
+    }
     if (showSettings) {
       setShowSettings(false);
       return;
@@ -475,11 +550,21 @@ export default function VideoPlayer({
             <p className="text-xs sm:text-sm font-medium">Fetching stream sources...</p>
           </div>
         ) : error || playerError ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
             <AlertCircle className="h-9 w-9 text-violet-400" />
             <p className="max-w-md text-xs sm:text-sm font-medium text-zinc-200">
               {error || playerError}
             </p>
+            {onRetryNext && (
+              <button
+                type="button"
+                onClick={onRetryNext}
+                className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-4 py-2 text-xs font-bold text-white transition hover:brightness-110"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Switch Server / Provider
+              </button>
+            )}
           </div>
         ) : useEmbed && isSafeHttpUrl(embed?.url) ? (
           <iframe
@@ -565,17 +650,32 @@ export default function VideoPlayer({
                   : subSize === "lg"
                   ? "text-base sm:text-xl"
                   : "text-sm sm:text-base";
+              const bottomClass =
+                subOffset === "raised"
+                  ? showControls || !playing
+                    ? "bottom-20 sm:bottom-24"
+                    : "bottom-9 sm:bottom-12"
+                  : showControls || !playing
+                  ? "bottom-14 sm:bottom-16"
+                  : "bottom-3 sm:bottom-5";
+              const cueBgClass =
+                subBg === "outline"
+                  ? "bg-transparent px-1 py-0.5"
+                  : "rounded-md bg-black/75 px-2.5 py-1 shadow-md";
               return (
                 <div
-                  className={`pointer-events-none absolute inset-x-4 z-25 flex flex-col items-center gap-1 text-center transition-all ${
-                    showControls || !playing ? "bottom-14 sm:bottom-16" : "bottom-3 sm:bottom-5"
-                  }`}
+                  className={`pointer-events-none absolute inset-x-4 z-25 flex flex-col items-center gap-1 text-center transition-all ${bottomClass}`}
                 >
                   {activeCues.map((c, idx) => (
                     <span
                       key={idx}
-                      className={`whitespace-pre-line rounded-md bg-black/75 px-2.5 py-1 font-semibold leading-snug text-white shadow-md ${fontSizeClass}`}
-                      style={{ textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}
+                      className={`whitespace-pre-line font-semibold leading-snug text-white ${cueBgClass} ${fontSizeClass}`}
+                      style={{
+                        textShadow:
+                          subBg === "outline"
+                            ? "0 0 4px #000, 0 2px 4px #000, 1px 1px 0 #000, -1px -1px 0 #000"
+                            : "0 1px 3px rgba(0,0,0,0.9)",
+                      }}
                     >
                       {c.text}
                     </span>
@@ -584,8 +684,23 @@ export default function VideoPlayer({
               );
             })()}
 
-            {/* Tap / Double-Tap Gesture Layer */}
-            <div onClick={handleStageClick} className="absolute inset-0 z-10" />
+            {/* Tap / Double-Tap / Hold-2x Gesture Layer */}
+            <div
+              onClick={handleStageClick}
+              onPointerDown={startSpeedHold}
+              onPointerUp={endSpeedHold}
+              onPointerLeave={endSpeedHold}
+              onPointerCancel={endSpeedHold}
+              className="absolute inset-0 z-10 touch-manipulation"
+            />
+
+            {/* Hold-2x Speed Pill */}
+            {speedBoost && (
+              <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1 text-xs font-extrabold text-white shadow-lg">
+                <FastForward className="h-3.5 w-3.5" />
+                2× Speed
+              </div>
+            )}
 
             {/* Buffering Spinner */}
             {buffering && (
@@ -834,10 +949,83 @@ export default function VideoPlayer({
                           className="accent-violet-600 rounded"
                         />
                       </label>
+
+                      <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = subBg === "box" ? "outline" : "box";
+                            setSubBg(next);
+                            setPlayerPrefs({ subBg: next });
+                          }}
+                          className="rounded-full glass-pill px-2.5 py-1 text-[10px] font-semibold text-zinc-200 hover:text-white"
+                        >
+                          Sub: {subBg === "box" ? "Box" : "Outline"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = subOffset === "normal" ? "raised" : "normal";
+                            setSubOffset(next);
+                            setPlayerPrefs({ subOffset: next });
+                          }}
+                          className="rounded-full glass-pill px-2.5 py-1 text-[10px] font-semibold text-zinc-200 hover:text-white"
+                        >
+                          Pos: {subOffset === "normal" ? "Low" : "High"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowSettings(false);
+                            setShowShortcuts(true);
+                          }}
+                          title="Keyboard Shortcuts (?)"
+                          className="rounded-full glass-pill p-1.5 text-zinc-200 hover:text-white"
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
               </div>
+
+              {/* Keyboard Shortcuts Cheat Sheet Overlay */}
+              {showShortcuts && (
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowShortcuts(false);
+                  }}
+                  className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-xs rounded-2xl glass-menu p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-white">
+                        Player Shortcuts
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowShortcuts(false)}
+                        className="rounded-full glass-pill p-1 text-zinc-300 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="space-y-1.5 text-[11px] text-zinc-200">
+                      <div className="flex justify-between"><span>Play / Pause</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space / K</kbd></div>
+                      <div className="flex justify-between"><span>Seek ±10s</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">← / → or J / L</kbd></div>
+                      <div className="flex justify-between"><span>2× Speed (Hold)</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Long Press</kbd></div>
+                      <div className="flex justify-between"><span>Fullscreen</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">F</kbd></div>
+                      <div className="flex justify-between"><span>Mute</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">M</kbd></div>
+                      <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">?</kbd></div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Center Play / Seek Buttons */}
               <div className="flex items-center justify-center gap-6 sm:gap-10 pointer-events-auto">

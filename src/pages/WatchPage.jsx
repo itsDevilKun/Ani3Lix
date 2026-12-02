@@ -15,6 +15,8 @@ import {
   LayoutGrid,
   List,
   Users,
+  Share2,
+  CheckCheck,
 } from "lucide-react";
 import {
   PROVIDER_META,
@@ -30,15 +32,20 @@ import {
   pickTitle,
 } from "../lib/api";
 import {
+  WATCHLIST_STATUSES,
   getHistory,
   getPlayerPrefs,
   getPreferredProvider,
   getWatchedEpisodes,
+  getWatchlistStatus,
   isInWatchlist,
   markEpisodeWatched,
+  markEpisodesUpTo,
   saveWatchProgress,
   setPlayerPrefs,
   setPreferredProvider,
+  setWatchlistStatus,
+  toggleEpisodeWatched,
   toggleWatchlist,
 } from "../lib/storage";
 import { useSiteConfig } from "../lib/config";
@@ -116,8 +123,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [epFilter, setEpFilter] = useState("");
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
+  const [listStatus, setListStatus] = useState(() => getWatchlistStatus(animeId) || "watching");
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
   const [showTrailer, setShowTrailer] = useState(false);
+  const [shareMsg, setShareMsg] = useState("");
 
   const lastSavedRef = useRef(0);
   const syncedEpRef = useRef(null);
@@ -137,6 +146,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     setEpLoading(true);
     setEpError(null);
     setBookmarked(isInWatchlist(animeId));
+    setListStatus(getWatchlistStatus(animeId) || "watching");
     setWatchedEps(getWatchedEpisodes(animeId));
     setEpMeta({});
 
@@ -383,6 +393,38 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
 
   const providerKeys = Object.keys(providersMap);
 
+  function handleRetryNextServer() {
+    if (handleSourceError()) return;
+    if (providerKeys.length > 1) {
+      const idx = providerKeys.indexOf(selectedProvider);
+      const nextProvider = providerKeys[(idx + 1) % providerKeys.length];
+      if (nextProvider && nextProvider !== selectedProvider) {
+        setSelectedProvider(nextProvider);
+        setPreferredProvider(nextProvider);
+      }
+    }
+  }
+
+  async function handleShareEpisode() {
+    const titleText = anime ? pickTitle(anime.title) : `Anime #${animeId}`;
+    const epNum = selectedEp?.number || 1;
+    const url = `${window.location.origin}/watch/${animeId}?ep=${epNum}&audio=${audio}`;
+    const shareTitle = `${titleText} — Episode ${epNum} on Ani3Lix`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareTitle, url });
+        return;
+      }
+    } catch {
+      // User cancelled or share unsupported; fall back to clipboard
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareMsg("Copied!");
+      setTimeout(() => setShareMsg(""), 2500);
+    } catch {}
+  }
+
   return (
     <div className="space-y-5 sm:space-y-8">
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
@@ -414,6 +456,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             }
             onProgress={handleProgress}
             onSourceError={handleSourceError}
+            onRetryNext={handleRetryNextServer}
             loading={watchLoading || (epLoading && !selectedEp)}
             error={watchError}
           />
@@ -565,9 +608,27 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
           }`}
         >
           <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-200">
-              Episodes ({currentEpisodes.length})
-            </h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-200">
+                Episodes ({currentEpisodes.length})
+              </h2>
+              {selectedEp && Number(selectedEp.number) > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const upTo = currentEpisodes
+                      .filter((e) => Number(e.number) <= Number(selectedEp.number))
+                      .map((e) => e.number);
+                    setWatchedEps(markEpisodesUpTo(animeId, upTo));
+                  }}
+                  title={`Mark Episodes 1-${selectedEp.number} as watched`}
+                  className="inline-flex items-center gap-1 rounded-md glass-pill px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300 hover:text-white"
+                >
+                  <CheckCheck className="h-3 w-3 text-emerald-400" />
+                  1-{selectedEp.number}
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -675,12 +736,28 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold">
-                          {ep.number}. {epTitle}
-                        </p>
-                        {watched && !active && (
-                          <p className="text-[10px] text-emerald-400 font-semibold">Watched</p>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-bold">
+                            {ep.number}. {epTitle}
+                          </p>
+                          {ep.filler && (
+                            <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.2 text-[9px] font-bold uppercase text-amber-300">
+                              Filler
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setWatchedEps(toggleEpisodeWatched(animeId, ep.number));
+                          }}
+                          className={`mt-0.5 text-[10px] font-semibold ${
+                            watched ? "text-emerald-400" : "text-zinc-500 hover:text-zinc-300"
+                          }`}
+                        >
+                          {watched ? "Watched ✓" : "Mark watched"}
+                        </button>
                       </div>
                     </button>
                   );
@@ -696,16 +773,21 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     <button
                       key={`${ep.id}-${ep.number}`}
                       onClick={() => setSelectedEp(ep)}
-                      title={meta?.title || ep.title || `Episode ${ep.number}`}
+                      title={`${meta?.title || ep.title || `Episode ${ep.number}`}${ep.filler ? " (Filler)" : ""}`}
                       className={`relative flex items-center justify-center rounded-xl py-2 text-xs font-bold transition ${
                         active
                           ? "glass-pill-active text-white"
                           : watched
                           ? "glass-pill opacity-55 text-zinc-300 hover:opacity-100"
+                          : ep.filler
+                          ? "glass-pill border border-amber-400/35 text-amber-200"
                           : "glass-pill text-zinc-200"
                       }`}
                     >
                       {ep.number}
+                      {ep.filler && !active && (
+                        <span className="absolute left-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      )}
                       {watched && !active && (
                         <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />
                       )}
@@ -749,7 +831,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => setBookmarked(toggleWatchlist(anime))}
+                    onClick={() => setBookmarked(toggleWatchlist(anime, listStatus))}
                     className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                       bookmarked
                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
@@ -758,6 +840,29 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                   >
                     {bookmarked ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
                     {bookmarked ? "In List" : "Add to List"}
+                  </button>
+                  {bookmarked && (
+                    <select
+                      value={listStatus}
+                      onChange={(e) => {
+                        setListStatus(e.target.value);
+                        setWatchlistStatus(anime, e.target.value);
+                      }}
+                      className="rounded-xl border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-semibold text-zinc-200 outline-none"
+                    >
+                      {WATCHLIST_STATUSES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleShareEpisode}
+                    className="flex items-center gap-1.5 rounded-xl glass-pill px-3 py-1.5 text-xs font-bold text-white"
+                  >
+                    <Share2 className="h-3.5 w-3.5" /> {shareMsg || "Share"}
                   </button>
                   {anime.trailer?.id && anime.trailer?.site === "youtube" && (
                     <button
@@ -781,6 +886,14 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleShareEpisode}
+                    className="flex items-center gap-1.5 rounded-xl glass-pill px-3.5 py-2 text-xs font-bold text-white transition"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    {shareMsg || "Share"}
+                  </button>
                   {anime.trailer?.id && anime.trailer?.site === "youtube" && (
                     <button
                       onClick={() => setShowTrailer(true)}
@@ -791,7 +904,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     </button>
                   )}
                   <button
-                    onClick={() => setBookmarked(toggleWatchlist(anime))}
+                    onClick={() => setBookmarked(toggleWatchlist(anime, listStatus))}
                     className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
                       bookmarked
                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
@@ -801,6 +914,22 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                     {bookmarked ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
                     {bookmarked ? "In My List" : "Add to List"}
                   </button>
+                  {bookmarked && (
+                    <select
+                      value={listStatus}
+                      onChange={(e) => {
+                        setListStatus(e.target.value);
+                        setWatchlistStatus(anime, e.target.value);
+                      }}
+                      className="rounded-xl border border-white/15 bg-black/60 px-2.5 py-2 text-xs font-semibold text-zinc-200 outline-none"
+                    >
+                      {WATCHLIST_STATUSES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 

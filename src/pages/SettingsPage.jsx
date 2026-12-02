@@ -15,6 +15,7 @@ import {
   User,
   Bell,
   Heart,
+  Send,
 } from "lucide-react";
 import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
 import {
@@ -257,6 +258,57 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
             </div>
           </div>
 
+          {/* Subtitle Style & Position */}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="flex items-center gap-2.5">
+              <Subtitles className="h-4 w-4 text-zinc-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Subtitle Appearance</p>
+                <p className="text-xs text-zinc-400">Backdrop style and vertical position</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+                {[
+                  { id: "box", label: "Box" },
+                  { id: "outline", label: "Outline" },
+                ].map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => updatePref({ subBg: bg.id })}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                      (prefs.subBg || "box") === bg.id
+                        ? "glass-pill-active text-white"
+                        : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    {bg.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+                {[
+                  { id: "normal", label: "Bottom" },
+                  { id: "raised", label: "Raised" },
+                ].map((pos) => (
+                  <button
+                    key={pos.id}
+                    type="button"
+                    onClick={() => updatePref({ subOffset: pos.id })}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                      (prefs.subOffset || "normal") === pos.id
+                        ? "glass-pill-active text-white"
+                        : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    {pos.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Episode List Layout */}
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="flex items-center gap-2.5">
@@ -378,6 +430,17 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
             <Bell className="h-3.5 w-3.5" />
             What's New
           </button>
+          {isSafeHttpUrl(siteConfig.telegramChannelUrl) && (
+            <a
+              href={siteConfig.telegramChannelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-2 text-xs font-semibold text-sky-300 hover:text-white"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Telegram
+            </a>
+          )}
           {isSafeHttpUrl(siteConfig.supportUrl) && (
             <a
               href={siteConfig.supportUrl}

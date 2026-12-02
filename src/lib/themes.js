@@ -102,14 +102,17 @@ export const THEMES = [
 export function getSavedThemeId() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    return THEMES.some((t) => t.id === saved) ? saved : "violet";
+    return THEMES.some((t) => t.id === saved) ? saved : "crimson";
   } catch {
-    return "violet";
+    return "crimson";
   }
 }
 
 export function applyTheme(themeId) {
-  const theme = THEMES.find((t) => t.id === themeId) || THEMES[0];
+  const theme =
+    THEMES.find((t) => t.id === themeId) ||
+    THEMES.find((t) => t.id === "crimson") ||
+    THEMES[0];
   const root = document.documentElement;
   for (const [k, v] of Object.entries(theme.vars)) {
     root.style.setProperty(k, v);

@@ -28,7 +28,7 @@
 
 ## ✨ Features
 
-- **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Violet Night*, *Crimson Rose*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
+- **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Crimson Rose* default, *Violet Night*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
 - **Custom Frosted-Glass Video Player**:
   - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
   - Mobile double-tap seek (`±10s`), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.

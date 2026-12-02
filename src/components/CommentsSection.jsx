@@ -34,6 +34,7 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState("");
 
+  const hasCloud = Boolean(siteConfig.cloudEnabled);
   const hasGiscus = Boolean(
     siteConfig.giscusRepo &&
       siteConfig.giscusRepoId &&
@@ -41,12 +42,29 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
       siteConfig.giscusCategoryId
   );
   const hasDisqus = Boolean(siteConfig.disqusShortname);
-  const hasCloudComments = !hasGiscus && !hasDisqus && Boolean(siteConfig.cloudEnabled);
+
+  const availableModes = [
+    ...(hasCloud ? [{ id: "cloud", label: "Ani3Lix Cloud" }] : []),
+    ...(hasGiscus ? [{ id: "giscus", label: "Giscus" }] : []),
+    ...(hasDisqus ? [{ id: "disqus", label: "Disqus" }] : []),
+  ];
+
+  const [mode, setMode] = useState(() => {
+    if (hasCloud) return "cloud";
+    if (hasGiscus) return "giscus";
+    if (hasDisqus) return "disqus";
+    return "local";
+  });
+
+  useEffect(() => {
+    if (availableModes.some((m) => m.id === mode)) return;
+    setMode(availableModes[0]?.id || "local");
+  }, [hasCloud, hasGiscus, hasDisqus]);
 
   useEffect(() => {
     setPostError("");
-    if (hasGiscus || hasDisqus) return;
-    if (hasCloudComments) {
+    if (mode === "giscus" || mode === "disqus") return;
+    if (mode === "cloud" && hasCloud) {
       let cancelled = false;
       fetch(`/api/comments/${animeId}/${epNum}`)
         .then((r) => (r.ok ? r.json() : { comments: [] }))
@@ -67,11 +85,11 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
     } catch {
       setNotes([]);
     }
-  }, [animeId, epNum, storageKey, hasGiscus, hasDisqus, hasCloudComments]);
+  }, [animeId, epNum, storageKey, mode, hasCloud]);
 
-  // Mount Giscus if configured
+  // Mount Giscus when active
   useEffect(() => {
-    if (!hasGiscus || !containerRef.current) return;
+    if (mode !== "giscus" || !hasGiscus || !containerRef.current) return;
     const el = containerRef.current;
     el.innerHTML = "";
     const s = document.createElement("script");
@@ -91,6 +109,7 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
     s.async = true;
     el.appendChild(s);
   }, [
+    mode,
     hasGiscus,
     threadKey,
     siteConfig.giscusRepo,
@@ -99,9 +118,9 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
     siteConfig.giscusCategoryId,
   ]);
 
-  // Mount Disqus if configured (and Giscus is not)
+  // Mount Disqus when active
   useEffect(() => {
-    if (hasGiscus || !hasDisqus || !containerRef.current) return;
+    if (mode !== "disqus" || !hasDisqus || !containerRef.current) return;
     window.disqus_config = function () {
       this.page.url = window.location.href;
       this.page.identifier = threadKey;
@@ -116,7 +135,7 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
     s.src = `https://${siteConfig.disqusShortname}.disqus.com/embed.js`;
     s.setAttribute("data-timestamp", String(+new Date()));
     d.body.appendChild(s);
-  }, [hasGiscus, hasDisqus, threadKey, animeTitle, epNum, siteConfig.disqusShortname]);
+  }, [mode, hasDisqus, threadKey, animeTitle, epNum, siteConfig.disqusShortname]);
 
   async function handleAddNote(e) {
     e.preventDefault();
@@ -124,7 +143,7 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
     if (!trimmed || posting) return;
     setPostError("");
 
-    if (hasCloudComments) {
+    if (mode === "cloud" && hasCloud) {
       setPosting(true);
       try {
         const headers = { "Content-Type": "application/json" };
@@ -174,23 +193,39 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
           <MessageSquare className="h-4 w-4 sm:h-5 sm:w-5 text-violet-400" />
           Episode {epNum} Discussion
         </h3>
-        {!hasGiscus && !hasDisqus && (
-          hasCloudComments ? (
+
+        <div className="flex items-center gap-2">
+          {availableModes.length > 1 ? (
+            <div className="flex items-center gap-1 rounded-full glass-pill p-0.5">
+              {availableModes.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMode(m.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    mode === m.id ? "glass-pill-active text-white" : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          ) : mode === "cloud" ? (
             <span className="inline-flex items-center gap-1 rounded-full glass-pill px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
               <Globe className="h-3 w-3" /> Global Comments
             </span>
-          ) : (
+          ) : mode === "local" ? (
             <span className="text-[11px] text-zinc-400">
               Local notes (set Upstash/Giscus/Disqus in Railway for global comments)
             </span>
-          )
-        )}
+          ) : null}
+        </div>
       </div>
 
-      {hasGiscus ? (
-        <div ref={containerRef} className="min-h-[120px]" />
-      ) : hasDisqus ? (
-        <div id="disqus_thread" ref={containerRef} className="min-h-[120px]" />
+      {mode === "giscus" && hasGiscus ? (
+        <div key={`giscus-${threadKey}`} ref={containerRef} className="min-h-[120px]" />
+      ) : mode === "disqus" && hasDisqus ? (
+        <div key={`disqus-${threadKey}`} id="disqus_thread" ref={containerRef} className="min-h-[120px]" />
       ) : (
         <div className="space-y-4">
           <form onSubmit={handleAddNote} className="flex flex-col sm:flex-row gap-2">

@@ -20,3 +20,13 @@ export const SiteConfigContext = createContext(DEFAULT_SITE_CONFIG);
 export function useSiteConfig() {
   return useContext(SiteConfigContext);
 }
+
+export function isSafeHttpUrl(raw) {
+  if (!raw || typeof raw !== "string") return false;
+  try {
+    const u = new URL(raw, window.location.origin);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}

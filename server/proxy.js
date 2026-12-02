@@ -2,8 +2,10 @@ import "dotenv/config";
 import http from "node:http";
 import { Readable } from "node:stream";
 import { readFileSync, existsSync, statSync } from "node:fs";
-import { dirname, join, extname } from "node:path";
+import { dirname, join, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 
 // Enable in-memory + disk caching in Anivexa-API by default unless explicitly disabled
 if (!process.env.CACHE_ENABLED) {
@@ -13,7 +15,7 @@ const { default: anivexaWorker } = await import("../backend/index.js");
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dir, "..");
-const DIST_DIR = join(ROOT_DIR, "dist");
+const DIST_DIR = resolve(ROOT_DIR, "dist");
 
 const PORT = Number(process.env.PORT) || 4001;
 const ANIVEXA_API_URL = process.env.ANIVEXA_API_URL
@@ -37,10 +39,23 @@ const MIME_TYPES = {
 
 // Active user session tracking (5-minute active window) & Telegram 3-hour stats broadcast
 const ACTIVE_WINDOW_MS = 5 * 60_000;
+const MAX_ACTIVE_SESSIONS = 10_000;
 const activeSessions = new Map();
 let peakActiveToday = 0;
 let peakDayKey = new Date().toISOString().slice(0, 10);
 const SERVER_START_MS = Date.now();
+
+function getClientIp(req) {
+  return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "anon";
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function pruneAndCountActiveUsers() {
   const now = Date.now();
@@ -58,10 +73,37 @@ function pruneAndCountActiveUsers() {
 }
 
 function recordSessionPing(req, sid) {
-  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "anon";
-  const key = sid || `${ip}:${(req.headers["user-agent"] || "").slice(0, 40)}`;
+  const ip = getClientIp(req);
+  const cleanSid = typeof sid === "string" ? sid.trim().slice(0, 64) : "";
+  const key = cleanSid ? `${ip}:${cleanSid}` : `${ip}:${(req.headers["user-agent"] || "").slice(0, 40)}`;
+  if (!activeSessions.has(key) && activeSessions.size >= MAX_ACTIVE_SESSIONS) {
+    pruneAndCountActiveUsers();
+    if (activeSessions.size >= MAX_ACTIVE_SESSIONS) {
+      const oldest = activeSessions.keys().next().value;
+      if (oldest) activeSessions.delete(oldest);
+    }
+  }
   activeSessions.set(key, Date.now());
   return pruneAndCountActiveUsers();
+}
+
+// Sliding-window rate limiter per IP + route bucket
+const rateBuckets = new Map();
+function checkRateLimit(bucket, req, maxRequests, windowMs = 60_000) {
+  const now = Date.now();
+  const key = `${bucket}:${getClientIp(req)}`;
+  if (rateBuckets.size > 20_000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (now > v.resetAt) rateBuckets.delete(k);
+    }
+  }
+  let entry = rateBuckets.get(key);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + windowMs };
+    rateBuckets.set(key, entry);
+  }
+  entry.count += 1;
+  return entry.count <= maxRequests;
 }
 
 async function sendTelegramStatsBroadcast() {
@@ -71,7 +113,8 @@ async function sendTelegramStatsBroadcast() {
 
   const activeUsers = pruneAndCountActiveUsers();
   const uptimeHrs = Math.max(0.1, (Date.now() - SERVER_START_MS) / 3600_000).toFixed(1);
-  const siteUrl = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app/";
+  const rawSiteUrl = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app/";
+  const safeSiteUrl = /^https?:\/\//i.test(rawSiteUrl) ? escapeHtml(rawSiteUrl) : "https://ani3lix.up.railway.app/";
   const text = [
     `📊 <b>Ani3Lix Live Status</b>`,
     ``,
@@ -79,7 +122,7 @@ async function sendTelegramStatsBroadcast() {
     `🔥 <b>Peak Today:</b> ${peakActiveToday} user${peakActiveToday === 1 ? "" : "s"}`,
     `⏱️ <b>Uptime:</b> ${uptimeHrs}h`,
     ``,
-    `🔗 <a href="${siteUrl}">Open Ani3Lix</a>`,
+    `🔗 <a href="${safeSiteUrl}">Open Ani3Lix</a>`,
   ].join("\n");
 
   try {
@@ -228,15 +271,22 @@ async function handleTelegramAdminCommand(botToken, msg) {
       });
       return;
     }
-    const res = await tgCall(botToken, "sendMessage", {
+    let tgRes = await tgCall(botToken, "sendMessage", {
       chat_id: channelId,
       text: argText,
       parse_mode: "HTML",
       disable_web_page_preview: false,
     });
+    if (!tgRes?.ok) {
+      tgRes = await tgCall(botToken, "sendMessage", {
+        chat_id: channelId,
+        text: argText,
+        disable_web_page_preview: false,
+      });
+    }
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
-      text: res?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
+      text: tgRes?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
     });
     return;
   }
@@ -276,9 +326,12 @@ function startTelegramBotPolling() {
   const poll = async () => {
     try {
       const res = await fetch(
-        `https://api.telegram.org/bot${botToken}/getUpdates?timeout=25&offset=${offset}`
+        `https://api.telegram.org/bot${botToken}/getUpdates?timeout=25&offset=${offset}`,
+        { signal: AbortSignal.timeout(35_000) }
       );
-      if (res.ok) {
+      if (res.status === 409) {
+        await new Promise((r) => setTimeout(r, 10_000));
+      } else if (res.ok) {
         const data = await res.json();
         for (const upd of data?.result || []) {
           offset = upd.update_id + 1;
@@ -316,14 +369,32 @@ function setCached(key, data, ttlMs) {
   cache.set(key, { data, expiresAt: Date.now() + ttlMs });
 }
 
-function sendJson(res, status, data) {
+const BASE_SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
+function applySecurityHeaders(headers = {}, isHtml = false) {
+  const out = { ...BASE_SECURITY_HEADERS, ...headers };
+  if (isHtml) {
+    out["Content-Security-Policy"] =
+      "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org";
+  }
+  return out;
+}
+
+function sendJson(res, status, data, { cors = false } = {}) {
   const body = JSON.stringify(data);
-  res.writeHead(status, {
+  const headers = applySecurityHeaders({
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "*",
   });
+  if (cors) {
+    headers["Access-Control-Allow-Origin"] = "*";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
+  }
+  res.writeHead(status, headers);
   res.end(body);
 }
 
@@ -820,14 +891,31 @@ function unwrapFlixImageSegment(bodyBuffer) {
   return out;
 }
 
+function sanitizeHeaderUrl(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const cleaned = raw.replace(/[\r\n]/g, "").trim();
+  if (!cleaned) return "";
+  try {
+    const u = new URL(cleaned);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
 function buildProxyHeaders(referer, origin, rangeHeader) {
   const headers = {
     "User-Agent": DEFAULT_UA,
     Accept: "*/*",
   };
-  if (referer) headers.Referer = referer;
-  if (origin) headers.Origin = origin;
-  if (rangeHeader) headers.Range = rangeHeader;
+  const safeRef = sanitizeHeaderUrl(referer);
+  const safeOrig = sanitizeHeaderUrl(origin);
+  if (safeRef) headers.Referer = safeRef;
+  if (safeOrig) headers.Origin = new URL(safeOrig).origin;
+  if (rangeHeader && typeof rangeHeader === "string" && !/[\r\n]/.test(rangeHeader)) {
+    headers.Range = rangeHeader;
+  }
   return headers;
 }
 
@@ -938,37 +1026,162 @@ function convertSrtToVtt(srtText) {
   return `WEBVTT\n\n${normalized.trim()}\n`;
 }
 
-function assertHttpUrl(raw) {
+const MAX_PROXY_BUFFER_BYTES = 16 * 1024 * 1024;
+const MAX_SYNC_BODY_BYTES = 64 * 1024;
+
+function isPrivateIpv4(ip) {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [o0, o1] = parts;
+  if (o0 === 0 || o0 === 10 || o0 === 127) return true;
+  if (o0 === 100 && o1 >= 64 && o1 <= 127) return true; // CGNAT
+  if (o0 === 169 && o1 === 254) return true; // Link-local / cloud metadata
+  if (o0 === 172 && o1 >= 16 && o1 <= 31) return true;
+  if (o0 === 192 && o1 === 168) return true;
+  if (o0 === 198 && (o1 === 18 || o1 === 19)) return true; // Benchmark
+  if (o0 >= 224) return true; // Multicast & reserved
+  return false;
+}
+
+function isPrivateOrReservedIp(rawIp) {
+  const ip = String(rawIp || "").trim().toLowerCase().split("%")[0];
+  const ver = isIP(ip);
+  if (ver === 4) return isPrivateIpv4(ip);
+  if (ver !== 6) return true;
+
+  if (ip === "::" || ip === "::1") return true;
+
+  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
+  if (ip.startsWith("::ffff:")) {
+    const rest = ip.slice(7);
+    if (rest.includes(".")) return isPrivateIpv4(rest);
+    const hexParts = rest.split(":");
+    if (hexParts.length === 2) {
+      const hi = parseInt(hexParts[0], 16);
+      const lo = parseInt(hexParts[1], 16);
+      if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+        const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+        return isPrivateIpv4(ipv4);
+      }
+    }
+  }
+
+  // Normalize leading hextet for prefix checks
+  const firstGroup = ip.split(":")[0];
+  const h0 = parseInt(firstGroup || "0", 16);
+  if (!Number.isNaN(h0)) {
+    if ((h0 & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if (h0 >= 0xfe80 && h0 <= 0xfebf) return true; // fe80::/10 link-local
+    if (h0 >= 0xfec0 && h0 <= 0xfeff) return true; // fec0::/10 site-local
+    if (h0 >= 0xff00) return true; // ff00::/8 multicast
+  }
+  return false;
+}
+
+async function assertSafePublicUrl(raw) {
   const parsed = new URL(raw);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only http/https URLs are allowed");
   }
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".arpa")
+  ) {
+    throw new Error("Blocked internal hostname");
+  }
+
+  if (isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error("Blocked private or reserved IP address");
+    }
+    return parsed.toString();
+  }
+
+  const addrs = await dnsLookup(host, { all: true });
+  if (!addrs.length || addrs.some((a) => isPrivateOrReservedIp(a.address))) {
+    throw new Error("URL resolves to a blocked or internal IP address");
+  }
   return parsed.toString();
+}
+
+async function safeFetchWithRedirects(rawUrl, options = {}, maxRedirects = 5) {
+  let currentUrl = await assertSafePublicUrl(rawUrl);
+  for (let i = 0; i <= maxRedirects; i++) {
+    const upstream = await fetch(currentUrl, {
+      ...options,
+      redirect: "manual",
+      signal: options.signal || AbortSignal.timeout(15_000),
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get("location");
+      await upstream.body?.cancel().catch(() => {});
+      if (!location || i === maxRedirects) {
+        throw new Error("Upstream redirect limit reached or invalid redirect");
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      currentUrl = await assertSafePublicUrl(nextUrl);
+      continue;
+    }
+    return { upstream, finalUrl: currentUrl };
+  }
+  throw new Error("Too many upstream redirects");
+}
+
+async function readResponseBufferWithLimit(upstream, maxBytes = MAX_PROXY_BUFFER_BYTES) {
+  const cl = Number(upstream.headers.get("content-length") || 0);
+  if (cl > maxBytes) {
+    await upstream.body?.cancel().catch(() => {});
+    const err = new Error("Upstream response exceeds maximum allowed size");
+    err.statusCode = 413;
+    throw err;
+  }
+  if (!upstream.body) return Buffer.alloc(0);
+  const reader = upstream.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      const err = new Error("Upstream response exceeds maximum allowed size");
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
 }
 
 async function handleStreamProxy(req, res, urlObj) {
   const rawUrl = urlObj.searchParams.get("url");
   if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
 
-  let targetUrl;
-  try {
-    targetUrl = assertHttpUrl(rawUrl);
-  } catch (err) {
-    return sendJson(res, 400, { error: err.message });
-  }
-
   const referer = urlObj.searchParams.get("referer") || "";
   const origin = urlObj.searchParams.get("origin") || "";
 
-  const upstream = await fetch(targetUrl, {
-    headers: buildProxyHeaders(referer, origin, req.headers.range),
-    redirect: "follow",
-  });
+  let upstream, finalUrl;
+  try {
+    ({ upstream, finalUrl } = await safeFetchWithRedirects(rawUrl, {
+      headers: buildProxyHeaders(referer, origin, req.headers.range),
+    }));
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
 
   if (!upstream.ok && upstream.status !== 206) {
     return sendJson(res, upstream.status, { error: `Upstream HTTP ${upstream.status}` });
   }
 
+  const targetUrl = finalUrl || rawUrl;
   const contentType = upstream.headers.get("content-type") || "";
   const isDefinitelyM3u8 =
     /mpegurl|m3u8/i.test(contentType) ||
@@ -980,11 +1193,10 @@ async function handleStreamProxy(req, res, urlObj) {
     !/\.(ass|ssa|vtt|srt)(\?|$)/i.test(targetUrl);
 
   if (!isDefinitelyM3u8 && isLikelyBinaryMedia && upstream.body) {
-    const headers = {
+    const headers = applySecurityHeaders({
       "Content-Type": contentType || "application/octet-stream",
-      "Access-Control-Allow-Origin": "*",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-    };
+    });
     const contentRange = upstream.headers.get("content-range");
     const contentLength = upstream.headers.get("content-length");
     if (contentRange) headers["Content-Range"] = contentRange;
@@ -994,17 +1206,24 @@ async function handleStreamProxy(req, res, urlObj) {
     return Readable.fromWeb(upstream.body).pipe(res);
   }
 
-  const buf = Buffer.from(await upstream.arrayBuffer());
+  let buf;
+  try {
+    buf = await readResponseBufferWithLimit(upstream);
+  } catch (err) {
+    return sendJson(res, err.statusCode || 502, { error: err.message });
+  }
   const headText = buf.subarray(0, 64).toString("utf8").trimStart();
   const looksLikeM3u8 = isDefinitelyM3u8 || headText.startsWith("#EXTM3U");
 
   if (looksLikeM3u8) {
-    const rewritten = rewriteM3u8(buf.toString("utf8"), upstream.url || targetUrl, referer, origin);
-    res.writeHead(200, {
-      "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "no-cache",
-    });
+    const rewritten = rewriteM3u8(buf.toString("utf8"), targetUrl, referer, origin);
+    res.writeHead(
+      200,
+      applySecurityHeaders({
+        "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+        "Cache-Control": "no-cache",
+      })
+    );
     return res.end(rewritten);
   }
 
@@ -1014,11 +1233,13 @@ async function handleStreamProxy(req, res, urlObj) {
 
   if (looksLikeAss) {
     const vtt = convertAssToVtt(buf.toString("utf8"));
-    res.writeHead(200, {
-      "Content-Type": "text/vtt; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=3600",
-    });
+    res.writeHead(
+      200,
+      applySecurityHeaders({
+        "Content-Type": "text/vtt; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+      })
+    );
     return res.end(vtt);
   }
 
@@ -1028,11 +1249,13 @@ async function handleStreamProxy(req, res, urlObj) {
 
   if (looksLikeSrt) {
     const vtt = convertSrtToVtt(buf.toString("utf8"));
-    res.writeHead(200, {
-      "Content-Type": "text/vtt; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=3600",
-    });
+    res.writeHead(
+      200,
+      applySecurityHeaders({
+        "Content-Type": "text/vtt; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+      })
+    );
     return res.end(vtt);
   }
 
@@ -1041,19 +1264,20 @@ async function handleStreamProxy(req, res, urlObj) {
     headText.startsWith("WEBVTT");
 
   if (looksLikeVtt) {
-    res.writeHead(200, {
-      "Content-Type": "text/vtt; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=3600",
-    });
+    res.writeHead(
+      200,
+      applySecurityHeaders({
+        "Content-Type": "text/vtt; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+      })
+    );
     return res.end(buf);
   }
 
-  const headers = {
+  const headers = applySecurityHeaders({
     "Content-Type": contentType || "application/octet-stream",
-    "Access-Control-Allow-Origin": "*",
     "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-  };
+  });
   const contentRange = upstream.headers.get("content-range");
   if (contentRange) headers["Content-Range"] = contentRange;
   headers["Content-Length"] = String(buf.length);
@@ -1067,30 +1291,32 @@ async function handleFlixManifestProxy(res, urlObj) {
   const playlistKey = urlObj.searchParams.get("key") || "";
   if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
 
-  let targetUrl;
-  try {
-    targetUrl = assertHttpUrl(rawUrl);
-  } catch (err) {
-    return sendJson(res, 400, { error: err.message });
-  }
-
   const referer = urlObj.searchParams.get("referer") || "https://flixcloud.cc/";
   const origin = urlObj.searchParams.get("origin") || "https://flixcloud.cc";
 
-  const upstream = await fetch(targetUrl, {
-    headers: buildProxyHeaders(referer, origin),
-    redirect: "follow",
-  });
+  let upstream, finalUrl;
+  try {
+    ({ upstream, finalUrl } = await safeFetchWithRedirects(rawUrl, {
+      headers: buildProxyHeaders(referer, origin),
+    }));
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
 
   if (!upstream.ok) {
     return sendJson(res, upstream.status, { error: `Flix manifest HTTP ${upstream.status}` });
   }
 
-  const rawBuf = Buffer.from(await upstream.arrayBuffer());
+  let rawBuf;
+  try {
+    rawBuf = await readResponseBufferWithLimit(upstream, 4 * 1024 * 1024);
+  } catch (err) {
+    return sendJson(res, err.statusCode || 502, { error: err.message });
+  }
   const plainText = playlistKey ? decryptFlixManifest(rawBuf, playlistKey) : rawBuf.toString("utf8");
   const rewritten = rewriteM3u8(
     plainText,
-    upstream.url || targetUrl,
+    finalUrl || rawUrl,
     referer,
     origin,
     "/api/proxy/flix",
@@ -1098,11 +1324,13 @@ async function handleFlixManifestProxy(res, urlObj) {
     { key: playlistKey }
   );
 
-  res.writeHead(200, {
-    "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Cache-Control": "no-cache",
-  });
+  res.writeHead(
+    200,
+    applySecurityHeaders({
+      "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+      "Cache-Control": "no-cache",
+    })
+  );
   res.end(rewritten);
 }
 
@@ -1110,34 +1338,53 @@ async function handleFlixSegmentProxy(res, urlObj) {
   const rawUrl = urlObj.searchParams.get("url");
   if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
 
-  let targetUrl;
-  try {
-    targetUrl = assertHttpUrl(rawUrl);
-  } catch (err) {
-    return sendJson(res, 400, { error: err.message });
-  }
-
   const referer = urlObj.searchParams.get("referer") || "https://flixcloud.cc/";
   const origin = urlObj.searchParams.get("origin") || "https://flixcloud.cc";
 
-  const upstream = await fetch(targetUrl, {
-    headers: buildProxyHeaders(referer, origin),
-    redirect: "follow",
-  });
+  let upstream;
+  try {
+    ({ upstream } = await safeFetchWithRedirects(rawUrl, {
+      headers: buildProxyHeaders(referer, origin),
+    }));
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
 
   if (!upstream.ok) {
     return sendJson(res, upstream.status, { error: `Flix segment HTTP ${upstream.status}` });
   }
 
-  const rawBuf = Buffer.from(await upstream.arrayBuffer());
+  let rawBuf;
+  try {
+    rawBuf = await readResponseBufferWithLimit(upstream);
+  } catch (err) {
+    return sendJson(res, err.statusCode || 502, { error: err.message });
+  }
   const unwrapped = unwrapFlixImageSegment(rawBuf);
 
-  res.writeHead(200, {
-    "Content-Type": "video/mp2t",
-    "Content-Length": String(unwrapped.length),
-    "Access-Control-Allow-Origin": "*",
-  });
+  res.writeHead(
+    200,
+    applySecurityHeaders({
+      "Content-Type": "video/mp2t",
+      "Content-Length": String(unwrapped.length),
+    })
+  );
   res.end(unwrapped);
+}
+
+async function readRequestBodyWithLimit(req, maxBytes = MAX_SYNC_BODY_BYTES) {
+  const chunks = [];
+  let total = 0;
+  for await (const c of req) {
+    total += c.length;
+    if (total > maxBytes) {
+      const err = new Error("Request body too large");
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
 }
 
 async function handleAnivexaForward(req, res, pathname, search) {
@@ -1145,22 +1392,26 @@ async function handleAnivexaForward(req, res, pathname, search) {
 
   if (!ANIVEXA_API_URL) {
     try {
-      const host = req.headers.host || `localhost:${PORT}`;
-      const requestUrl = `http://${host}${targetPath}${search}`;
+      const requestUrl = `http://localhost:${PORT}${targetPath}${search}`;
       const request = new Request(requestUrl, {
         method: req.method,
         headers: req.headers,
       });
       const response = await anivexaWorker.fetch(request, { API_VERSION: "2.3" });
       res.statusCode = response.status;
-      for (const [k, v] of response.headers) res.setHeader(k, v);
-      res.setHeader("Access-Control-Allow-Origin", "*");
+      for (const [k, v] of response.headers) {
+        if (k.toLowerCase() !== "access-control-allow-origin") {
+          res.setHeader(k, v);
+        }
+      }
+      for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) {
+        res.setHeader(k, v);
+      }
       const buf = Buffer.from(await response.arrayBuffer());
       return res.end(buf);
     } catch (err) {
       return sendJson(res, 500, {
         error: "Embedded stream engine error",
-        detail: err.message,
       });
     }
   }
@@ -1170,47 +1421,58 @@ async function handleAnivexaForward(req, res, pathname, search) {
     const upstream = await fetch(targetUrl, {
       method: req.method,
       headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(20_000),
     });
     const text = await upstream.text();
-    res.writeHead(upstream.status, {
-      "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-    });
+    res.writeHead(
+      upstream.status,
+      applySecurityHeaders({
+        "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+      })
+    );
     res.end(text);
   } catch (err) {
     sendJson(res, 502, {
       error: "Unable to reach stream engine",
-      detail: err.message,
     });
   }
 }
 
 function serveStaticDist(res, pathname) {
   if (!existsSync(DIST_DIR)) return false;
-  const safePath = pathname === "/" ? "/index.html" : pathname.replace(/\.\./g, "");
-  let filePath = join(DIST_DIR, safePath);
+  const relPath = (pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "")).replace(/\.\./g, "");
+  let filePath = resolve(DIST_DIR, relPath);
+  if (!filePath.startsWith(DIST_DIR + sep) && filePath !== resolve(DIST_DIR, "index.html")) {
+    return false;
+  }
 
   if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-    filePath = join(DIST_DIR, "index.html");
+    filePath = resolve(DIST_DIR, "index.html");
   }
   if (!existsSync(filePath)) return false;
 
   const ext = extname(filePath);
   const content = readFileSync(filePath);
-  res.writeHead(200, {
-    "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-  });
+  res.writeHead(
+    200,
+    applySecurityHeaders(
+      { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" },
+      ext === ".html"
+    )
+  );
   res.end(content);
   return true;
 }
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "*",
-    });
+    res.writeHead(
+      204,
+      applySecurityHeaders({
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      })
+    );
     return res.end();
   }
 
@@ -1227,6 +1489,9 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (pathname === "/api/ping") {
+      if (!checkRateLimit("ping", req, 30, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       const sid = urlObj.searchParams.get("sid") || "";
       const activeUsers = recordSessionPing(req, sid);
       return sendJson(res, 200, { ok: true, activeUsers });
@@ -1266,13 +1531,19 @@ const server = http.createServer(async (req, res) => {
       return await handleAniListSchedule(res);
     }
     if (pathname === "/api/anilist/sync" && req.method === "POST") {
+      if (!checkRateLimit("sync", req, 60, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       const auth = req.headers.authorization || "";
       if (!auth.startsWith("Bearer ")) {
         return sendJson(res, 401, { error: "Missing Bearer token" });
       }
-      const chunks = [];
-      for await (const c of req) chunks.push(c);
-      const bodyStr = Buffer.concat(chunks).toString("utf8");
+      let bodyStr;
+      try {
+        bodyStr = await readRequestBodyWithLimit(req, MAX_SYNC_BODY_BYTES);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
       const upstream = await fetch(ANILIST_ENDPOINT, {
         method: "POST",
         headers: {
@@ -1282,12 +1553,15 @@ const server = http.createServer(async (req, res) => {
           "User-Agent": DEFAULT_UA,
         },
         body: bodyStr,
+        signal: AbortSignal.timeout(15_000),
       });
       const txt = await upstream.text();
-      res.writeHead(upstream.status, {
-        "Content-Type": "application/json; charset=utf-8",
-        "Access-Control-Allow-Origin": "*",
-      });
+      res.writeHead(
+        upstream.status,
+        applySecurityHeaders({
+          "Content-Type": "application/json; charset=utf-8",
+        })
+      );
       return res.end(txt);
     }
     if (pathname === "/api/updates") {
@@ -1306,15 +1580,27 @@ const server = http.createServer(async (req, res) => {
       return await handleAniSkip(skipMatch[1], skipMatch[2], res);
     }
     if (pathname.startsWith("/api/engine") || pathname.startsWith("/api/anivexa")) {
+      if (!checkRateLimit("engine", req, 90, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       return await handleAnivexaForward(req, res, pathname, search);
     }
     if (pathname === "/api/proxy/stream") {
+      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       return await handleStreamProxy(req, res, urlObj);
     }
     if (pathname === "/api/proxy/flix") {
+      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       return await handleFlixManifestProxy(res, urlObj);
     }
     if (pathname === "/api/proxy/flix-seg") {
+      if (!checkRateLimit("proxy", req, 360, 60_000)) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
       return await handleFlixSegmentProxy(res, urlObj);
     }
 
@@ -1324,7 +1610,7 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     console.error(`[proxy error] ${pathname}:`, err);
     if (!res.headersSent) {
-      sendJson(res, 500, { error: err.message || "Internal server error" });
+      sendJson(res, 500, { error: "Internal server error" });
     } else {
       res.end();
     }

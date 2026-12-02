@@ -5,7 +5,7 @@ import UpdateModal from "./components/UpdateModal";
 import HomePage from "./pages/HomePage";
 import { fetchUpdates } from "./lib/api";
 import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
-import { DEFAULT_SITE_CONFIG, SiteConfigContext } from "./lib/config";
+import { DEFAULT_SITE_CONFIG, SiteConfigContext, isSafeHttpUrl } from "./lib/config";
 import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
@@ -201,7 +201,7 @@ export default function App() {
           <span className="text-zinc-300 font-medium">Ani3Lix Engine</span> &{" "}
           <span className="text-zinc-300 font-medium">AniList</span>
         </span>
-        {siteConfig.supportUrl && (
+        {isSafeHttpUrl(siteConfig.supportUrl) && (
           <a
             href={siteConfig.supportUrl}
             target="_blank"

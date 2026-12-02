@@ -27,7 +27,7 @@ import {
   importBackupData,
   clearHistory,
 } from "../lib/storage";
-import { useSiteConfig } from "../lib/config";
+import { useSiteConfig, isSafeHttpUrl } from "../lib/config";
 
 export default function SettingsPage({ navigate, onOpenUpdates }) {
   const siteConfig = useSiteConfig();
@@ -378,7 +378,7 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
             <Bell className="h-3.5 w-3.5" />
             What's New
           </button>
-          {siteConfig.supportUrl && (
+          {isSafeHttpUrl(siteConfig.supportUrl) && (
             <a
               href={siteConfig.supportUrl}
               target="_blank"

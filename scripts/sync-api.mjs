@@ -35,7 +35,7 @@ try {
   if (missing.length > 0) {
     writeFileSync(webPkgPath, JSON.stringify(webPkg, null, 2) + "\n");
     console.log("Installing new Anivexa-API dependencies:", missing.join(", "));
-    execSync("pnpm install --no-frozen-lockfile", { cwd: ROOT, stdio: "inherit" });
+    execSync("pnpm install --no-frozen-lockfile --ignore-scripts", { cwd: ROOT, stdio: "inherit" });
   }
 
   console.log("Anivexa-API synced successfully.");

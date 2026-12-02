@@ -964,7 +964,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
           </div>
         </section>
       )}
-      {showTrailer && anime?.trailer?.id && (
+      {showTrailer && anime?.trailer?.id && /^[A-Za-z0-9_-]{6,20}$/.test(anime.trailer.id) && (
         <div
           onClick={() => setShowTrailer(false)}
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
@@ -986,8 +986,9 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             </div>
             <div className="aspect-video w-full bg-black">
               <iframe
-                src={`https://www.youtube.com/embed/${anime.trailer.id}?autoplay=1`}
+                src={`https://www.youtube.com/embed/${encodeURIComponent(anime.trailer.id)}?autoplay=1`}
                 title="Anime Trailer"
+                referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
                 allow="autoplay; encrypted-media"
                 className="h-full w-full border-0"

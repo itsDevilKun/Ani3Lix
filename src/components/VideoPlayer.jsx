@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
 import { getPlayerPrefs, setPlayerPrefs } from "../lib/storage";
+import { isSafeHttpUrl } from "../lib/config";
 
 function formatTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -480,10 +481,12 @@ export default function VideoPlayer({
               {error || playerError}
             </p>
           </div>
-        ) : useEmbed ? (
+        ) : useEmbed && isSafeHttpUrl(embed?.url) ? (
           <iframe
             src={embed.url}
             title={embed.label}
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+            referrerPolicy="no-referrer"
             allowFullScreen
             allow="autoplay; fullscreen; picture-in-picture"
             className="h-full w-full border-0"

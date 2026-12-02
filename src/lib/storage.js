@@ -1,3 +1,5 @@
+import { isSafeHttpUrl } from "./config";
+
 const WATCHLIST_KEY = "anivexa_watchlist_v1";
 const HISTORY_KEY = "anivexa_history_v1";
 const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
@@ -172,26 +174,66 @@ export function exportBackupData() {
   };
 }
 
+function sanitizeImportedAnime(item) {
+  if (!item || typeof item !== "object") return null;
+  const id = Number(item.id);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const cover = item.coverImage && typeof item.coverImage === "object" ? item.coverImage : {};
+  const cleanCover = {
+    large: isSafeHttpUrl(cover.large) ? cover.large : "",
+    extraLarge: isSafeHttpUrl(cover.extraLarge) ? cover.extraLarge : "",
+  };
+  const out = {
+    id,
+    title: item.title && typeof item.title === "object" ? item.title : { romaji: String(item.title || "Anime") },
+    coverImage: cleanCover,
+    format: typeof item.format === "string" ? item.format.slice(0, 24) : undefined,
+    episodes: Number.isFinite(Number(item.episodes)) ? Number(item.episodes) : undefined,
+    averageScore: Number.isFinite(Number(item.averageScore)) ? Number(item.averageScore) : undefined,
+    status: typeof item.status === "string" ? item.status.slice(0, 24) : undefined,
+    addedAt: Number.isFinite(Number(item.addedAt)) ? Number(item.addedAt) : Date.now(),
+  };
+  if (Number.isFinite(Number(item.episodeNumber))) {
+    out.episodeNumber = Number(item.episodeNumber);
+  }
+  if (typeof item.provider === "string") out.provider = item.provider.slice(0, 32);
+  if (item.audio === "sub" || item.audio === "dub") out.audio = item.audio;
+  if (Number.isFinite(Number(item.progressSeconds))) {
+    out.progressSeconds = Math.max(0, Number(item.progressSeconds));
+  }
+  return out;
+}
+
 export function importBackupData(data) {
   if (!data || typeof data !== "object") {
     throw new Error("Invalid backup file");
   }
   if (Array.isArray(data.watchlist)) {
+    const clean = data.watchlist.map(sanitizeImportedAnime).filter(Boolean);
     const existing = getWatchlist();
-    const seen = new Set(data.watchlist.map((i) => Number(i.id)));
-    const merged = [...data.watchlist, ...existing.filter((i) => !seen.has(Number(i.id)))];
+    const seen = new Set(clean.map((i) => i.id));
+    const merged = [...clean, ...existing.filter((i) => !seen.has(Number(i.id)))];
     safeWrite(WATCHLIST_KEY, merged);
   }
   if (Array.isArray(data.history)) {
+    const clean = data.history.map(sanitizeImportedAnime).filter(Boolean);
     const existing = getHistory();
-    const seen = new Set(data.history.map((i) => Number(i.id)));
-    const merged = [...data.history, ...existing.filter((i) => !seen.has(Number(i.id)))].slice(0, 40);
+    const seen = new Set(clean.map((i) => i.id));
+    const merged = [...clean, ...existing.filter((i) => !seen.has(Number(i.id)))].slice(0, 40);
     safeWrite(HISTORY_KEY, merged);
   }
-  if (typeof data.preferredProvider === "string" && data.preferredProvider) {
+  if (typeof data.preferredProvider === "string" && /^[a-z0-9_-]{1,32}$/i.test(data.preferredProvider)) {
     setPreferredProvider(data.preferredProvider);
   }
   if (data.playerPrefs && typeof data.playerPrefs === "object") {
-    setPlayerPrefs(data.playerPrefs);
+    const p = data.playerPrefs;
+    const safePrefs = {};
+    if (typeof p.autoSkip === "boolean") safePrefs.autoSkip = p.autoSkip;
+    if (typeof p.autoNext === "boolean") safePrefs.autoNext = p.autoNext;
+    if (p.defaultAudio === "sub" || p.defaultAudio === "dub") safePrefs.defaultAudio = p.defaultAudio;
+    if (p.epViewMode === "grid" || p.epViewMode === "list") safePrefs.epViewMode = p.epViewMode;
+    if (["sm", "md", "lg"].includes(p.subSize)) safePrefs.subSize = p.subSize;
+    if (Number.isFinite(Number(p.volume))) safePrefs.volume = Math.min(1, Math.max(0, Number(p.volume)));
+    setPlayerPrefs(safePrefs);
   }
 }

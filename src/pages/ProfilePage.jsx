@@ -14,6 +14,7 @@ import {
   Download,
   Upload,
   Trash2,
+  Cloud,
 } from "lucide-react";
 import {
   WATCHLIST_STATUSES,
@@ -36,11 +37,24 @@ import {
   fetchAniListWatchlist,
 } from "../lib/anilistSync";
 import { useSiteConfig } from "../lib/config";
+import {
+  getCloudAuth,
+  saveCloudAuth,
+  registerCloudAccount,
+  loginCloudAccount,
+  pullCloudSync,
+  pushCloudSyncNow,
+} from "../lib/cloudSync";
 import AnimeCard from "../components/AnimeCard";
 
 export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const siteConfig = useSiteConfig();
   const [alAuth, setAlAuth] = useState(() => getAniListAuth());
+  const [cloudAuth, setCloudAuth] = useState(() => getCloudAuth());
+  const [cloudMode, setCloudMode] = useState("login");
+  const [cloudUser, setCloudUser] = useState("");
+  const [cloudPass, setCloudPass] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(false);
   const [localProfile, setLocalProfileState] = useState(() => getLocalProfile());
   const [editing, setEditing] = useState(false);
   const [nameInput, setNameInput] = useState(localProfile.displayName);
@@ -299,6 +313,147 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-white">~{estHours}h</p>
         </div>
+      </section>
+
+      {/* Ani3Lix Cloud Account Sync */}
+      <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Cloud className="h-5 w-5 text-violet-400 shrink-0" />
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white">
+                Ani3Lix Cloud Account
+              </h2>
+              <p className="text-xs text-zinc-400">
+                {cloudAuth?.user
+                  ? `Signed in as @${cloudAuth.user.username} • Auto-syncing across devices`
+                  : "Save your Watchlist, History & Watched Episodes online across devices."}
+              </p>
+            </div>
+          </div>
+
+          {cloudAuth?.user && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={cloudBusy}
+                onClick={async () => {
+                  setCloudBusy(true);
+                  try {
+                    await pushCloudSyncNow();
+                    await pullCloudSync();
+                    setWatchlist(getWatchlist());
+                    setHistory(getHistory());
+                    notify("Cloud data synced!");
+                  } catch (err) {
+                    notify(err.message || "Cloud sync failed");
+                  } finally {
+                    setCloudBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${cloudBusy ? "animate-spin" : ""}`} />
+                Sync Now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  saveCloudAuth(null);
+                  setCloudAuth(null);
+                  notify("Signed out of Cloud Account");
+                }}
+                className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-rose-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!cloudAuth?.user && (
+          siteConfig.cloudEnabled ? (
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center gap-1.5">
+                {[
+                  { id: "login", label: "Sign In" },
+                  { id: "register", label: "Create Account" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setCloudMode(m.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      cloudMode === m.id ? "glass-pill-active text-white" : "glass-pill text-zinc-300"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setCloudBusy(true);
+                  try {
+                    const auth =
+                      cloudMode === "register"
+                        ? await registerCloudAccount(cloudUser.trim(), cloudPass)
+                        : await loginCloudAccount(cloudUser.trim(), cloudPass);
+                    setCloudAuth(auth);
+                    setWatchlist(getWatchlist());
+                    setHistory(getHistory());
+                    setCloudPass("");
+                    notify(
+                      cloudMode === "register"
+                        ? `Account @${auth.user.username} created!`
+                        : `Welcome back, @${auth.user.username}!`
+                    );
+                  } catch (err) {
+                    notify(err.message || "Authentication failed");
+                  } finally {
+                    setCloudBusy(false);
+                  }
+                }}
+                className="grid gap-2 sm:grid-cols-3"
+              >
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={24}
+                  value={cloudUser}
+                  onChange={(e) => setCloudUser(e.target.value)}
+                  placeholder="Username (3-24 chars)"
+                  className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={cloudPass}
+                  onChange={(e) => setCloudPass(e.target.value)}
+                  placeholder="Password (min 6 chars)"
+                  className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+                />
+                <button
+                  type="submit"
+                  disabled={cloudBusy}
+                  className="rounded-xl glass-pill-active px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {cloudBusy ? "Please wait..." : cloudMode === "register" ? "Create & Sync" : "Sign In"}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <p className="text-[11px] text-zinc-400">
+              Add <code className="text-violet-300">UPSTASH_REDIS_REST_URL</code> &{" "}
+              <code className="text-violet-300">UPSTASH_REDIS_REST_TOKEN</code> in Railway Variables
+              (free at upstash.com) to enable Cloud Accounts & Persistent Cache.
+            </p>
+          )
+        )}
       </section>
 
       {/* AniList Account Sync */}

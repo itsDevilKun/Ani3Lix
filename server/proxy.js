@@ -6,6 +6,7 @@ import { dirname, join, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
 
 // Enable in-memory + disk caching in Anivexa-API by default unless explicitly disabled
 if (!process.env.CACHE_ENABLED) {
@@ -350,7 +351,37 @@ function startTelegramBotPolling() {
   poll();
 }
 
-// Simple in-memory TTL cache for AniList responses
+// Upstash Redis REST (persistent API cache + free cloud user accounts/sync)
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/+$/, "");
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || "";
+const CLOUD_ENABLED = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
+const AUTH_SECRET =
+  process.env.AUTH_SECRET ||
+  (UPSTASH_TOKEN
+    ? createHmac("sha256", "ani3lix-auth-v1").update(UPSTASH_TOKEN).digest("hex")
+    : randomBytes(32).toString("hex"));
+
+async function redisCmd(command) {
+  if (!CLOUD_ENABLED) return null;
+  try {
+    const res = await fetch(UPSTASH_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${UPSTASH_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(command),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    return json?.result ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// In-memory + Upstash Redis TTL cache for AniList/AniZip/AniSkip responses
 const cache = new Map();
 function getCached(key) {
   const hit = cache.get(key);
@@ -361,12 +392,70 @@ function getCached(key) {
   }
   return hit.data;
 }
+async function getCachedPersistent(key, ttlMs = 10 * 60_000) {
+  const mem = getCached(key);
+  if (mem) return mem;
+  if (!CLOUD_ENABLED) return null;
+  const raw = await redisCmd(["GET", `ani3lix:cache:${key}`]);
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    const data = JSON.parse(raw);
+    cache.set(key, { data, expiresAt: Date.now() + ttlMs });
+    return data;
+  } catch {
+    return null;
+  }
+}
 function setCached(key, data, ttlMs) {
   if (cache.size > 300) {
     const oldest = cache.keys().next().value;
     cache.delete(oldest);
   }
   cache.set(key, { data, expiresAt: Date.now() + ttlMs });
+  if (CLOUD_ENABLED && ttlMs > 0) {
+    redisCmd(["SET", `ani3lix:cache:${key}`, JSON.stringify(data), "PX", Math.ceil(ttlMs)]).catch(() => {});
+  }
+}
+
+function hashPassword(password) {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  const derived = scryptSync(password, salt, 64);
+  const expected = Buffer.from(hash, "hex");
+  if (derived.length !== expected.length) return false;
+  return timingSafeEqual(derived, expected);
+}
+
+function signAuthToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, exp: Date.now() + 30 * 86400_000 })
+  ).toString("base64url");
+  const sig = createHmac("sha256", AUTH_SECRET).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(authHeader) {
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = createHmac("sha256", AUTH_SECRET).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed?.u || Date.now() > Number(parsed.exp || 0)) return null;
+    return String(parsed.u);
+  } catch {
+    return null;
+  }
 }
 
 const BASE_SECURITY_HEADERS = {
@@ -450,7 +539,7 @@ function currentAnimeSeason() {
 }
 
 async function handleAniListHome(res) {
-  const cached = getCached("anilist:home");
+  const cached = await getCachedPersistent("anilist:home", 10 * 60_000);
   if (cached) return sendJson(res, 200, cached);
 
   const { season, year } = currentAnimeSeason();
@@ -615,7 +704,7 @@ async function handleAniListSearch(urlObj, res) {
 
 async function handleAniListDetail(id, res) {
   const cacheKey = `anilist:detail:${id}`;
-  const cached = getCached(cacheKey);
+  const cached = await getCachedPersistent(cacheKey, 15 * 60_000);
   if (cached) return sendJson(res, 200, cached);
 
   const query = `
@@ -677,7 +766,7 @@ async function handleAniListDetail(id, res) {
 
 async function handleAniZip(id, res) {
   const cacheKey = `anizip:${id}`;
-  const cached = getCached(cacheKey);
+  const cached = await getCachedPersistent(cacheKey, 30 * 60_000);
   if (cached) return sendJson(res, 200, cached);
 
   try {
@@ -709,7 +798,7 @@ async function handleAniZip(id, res) {
 }
 
 async function handleAniListSchedule(res) {
-  const cached = getCached("anilist:schedule");
+  const cached = await getCachedPersistent("anilist:schedule", 10 * 60_000);
   if (cached) return sendJson(res, 200, cached);
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -801,7 +890,7 @@ async function handleUpdates(res) {
 
 async function handleAniSkip(malId, ep, res) {
   const cacheKey = `aniskip:${malId}:${ep}`;
-  const cached = getCached(cacheKey);
+  const cached = await getCachedPersistent(cacheKey, 60 * 60_000);
   if (cached) return sendJson(res, 200, cached);
 
   try {
@@ -1514,6 +1603,7 @@ const server = http.createServer(async (req, res) => {
         headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
         supportUrl: process.env.SUPPORT_URL || "",
         telegramChannelUrl: process.env.TELEGRAM_CHANNEL_URL || "",
+        cloudEnabled: CLOUD_ENABLED,
         anilistClientId: process.env.ANILIST_CLIENT_ID || "",
         disqusShortname: process.env.DISQUS_SHORTNAME || "",
         giscusRepo: process.env.GISCUS_REPO || "",
@@ -1521,6 +1611,102 @@ const server = http.createServer(async (req, res) => {
         giscusCategory: process.env.GISCUS_CATEGORY || "",
         giscusCategoryId: process.env.GISCUS_CATEGORY_ID || "",
       });
+    }
+    if (pathname === "/api/auth/register" && req.method === "POST") {
+      if (!CLOUD_ENABLED) {
+        return sendJson(res, 503, { error: "Cloud accounts require UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN" });
+      }
+      if (!checkRateLimit("auth", req, 15, 60_000)) {
+        return sendJson(res, 429, { error: "Too many auth requests, try again in a minute" });
+      }
+      const raw = await readRequestBodyWithLimit(req, 256 * 1024);
+      let body;
+      try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: "Invalid JSON" }); }
+      const username = String(body?.username || "").trim();
+      const password = String(body?.password || "");
+      if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+        return sendJson(res, 400, { error: "Username must be 3-24 letters, numbers, or _" });
+      }
+      if (password.length < 6 || password.length > 128) {
+        return sendJson(res, 400, { error: "Password must be 6-128 characters" });
+      }
+      const uname = username.toLowerCase();
+      const userRecord = {
+        username,
+        passwordHash: hashPassword(password),
+        createdAt: Date.now(),
+      };
+      const created = await redisCmd(["SET", `ani3lix:user:${uname}`, JSON.stringify(userRecord), "NX"]);
+      if (created !== "OK") {
+        return sendJson(res, 409, { error: "Username already taken" });
+      }
+      const initialSync = body?.syncData && typeof body.syncData === "object"
+        ? { ...body.syncData, updatedAt: Date.now() }
+        : { watchlist: [], history: [], watchedEps: {}, updatedAt: Date.now() };
+      await redisCmd(["SET", `ani3lix:sync:${uname}`, JSON.stringify(initialSync)]);
+      const token = signAuthToken(uname);
+      return sendJson(res, 201, { token, user: { username }, syncData: initialSync });
+    }
+    if (pathname === "/api/auth/login" && req.method === "POST") {
+      if (!CLOUD_ENABLED) {
+        return sendJson(res, 503, { error: "Cloud accounts require UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN" });
+      }
+      if (!checkRateLimit("auth", req, 20, 60_000)) {
+        return sendJson(res, 429, { error: "Too many login attempts, try again in a minute" });
+      }
+      const raw = await readRequestBodyWithLimit(req, MAX_SYNC_BODY_BYTES);
+      let body;
+      try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: "Invalid JSON" }); }
+      const uname = String(body?.username || "").trim().toLowerCase();
+      const password = String(body?.password || "");
+      const rawUser = await redisCmd(["GET", `ani3lix:user:${uname}`]);
+      if (!rawUser) {
+        return sendJson(res, 401, { error: "Invalid username or password" });
+      }
+      const user = JSON.parse(rawUser);
+      if (!verifyPassword(password, user.passwordHash)) {
+        return sendJson(res, 401, { error: "Invalid username or password" });
+      }
+      const rawSync = await redisCmd(["GET", `ani3lix:sync:${uname}`]);
+      const syncData = rawSync ? JSON.parse(rawSync) : { watchlist: [], history: [], watchedEps: {} };
+      const token = signAuthToken(uname);
+      return sendJson(res, 200, { token, user: { username: user.username }, syncData });
+    }
+    if (pathname === "/api/auth/me") {
+      const uname = verifyAuthToken(req.headers.authorization);
+      if (!uname) return sendJson(res, 401, { error: "Unauthorized" });
+      return sendJson(res, 200, { user: { username: uname } });
+    }
+    if (pathname === "/api/cloud/sync") {
+      if (!CLOUD_ENABLED) {
+        return sendJson(res, 503, { error: "Cloud sync not configured" });
+      }
+      const uname = verifyAuthToken(req.headers.authorization);
+      if (!uname) return sendJson(res, 401, { error: "Unauthorized" });
+      if (req.method === "GET") {
+        const rawSync = await redisCmd(["GET", `ani3lix:sync:${uname}`]);
+        const syncData = rawSync ? JSON.parse(rawSync) : { watchlist: [], history: [], watchedEps: {} };
+        return sendJson(res, 200, { syncData });
+      }
+      if (req.method === "POST") {
+        if (!checkRateLimit("cloudsync", req, 60, 60_000)) {
+          return sendJson(res, 429, { error: "Rate limit exceeded" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 256 * 1024);
+        let body;
+        try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: "Invalid JSON" }); }
+        const syncData = {
+          watchlist: Array.isArray(body?.watchlist) ? body.watchlist.slice(0, 500) : [],
+          history: Array.isArray(body?.history) ? body.history.slice(0, 40) : [],
+          watchedEps: body?.watchedEps && typeof body.watchedEps === "object" ? body.watchedEps : {},
+          preferredProvider: typeof body?.preferredProvider === "string" ? body.preferredProvider.slice(0, 32) : "",
+          playerPrefs: body?.playerPrefs && typeof body.playerPrefs === "object" ? body.playerPrefs : {},
+          localProfile: body?.localProfile && typeof body.localProfile === "object" ? body.localProfile : {},
+          updatedAt: Date.now(),
+        };
+        await redisCmd(["SET", `ani3lix:sync:${uname}`, JSON.stringify(syncData)]);
+        return sendJson(res, 200, { ok: true, updatedAt: syncData.updatedAt });
+      }
     }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);

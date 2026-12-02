@@ -8,6 +8,7 @@ import { hasUnseenUpdate, isNewCommit, markUpdateSeen } from "./lib/changelog";
 import { DEFAULT_SITE_CONFIG, SiteConfigContext, isSafeHttpUrl } from "./lib/config";
 import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 import { initTelegramMiniApp } from "./lib/telegram";
+import { pullCloudSync, scheduleCloudSync } from "./lib/cloudSync";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -49,6 +50,9 @@ export default function App() {
       setLoc(parseLocation());
     }
     consumeOAuthHashIfPresent().catch(() => {});
+    pullCloudSync().catch(() => {});
+    const onStorageSync = () => scheduleCloudSync();
+    window.addEventListener("ani3lix:storage-changed", onStorageSync);
     // Active user heartbeat for live stats & Telegram broadcast
     let sid = "";
     try {
@@ -102,7 +106,10 @@ export default function App() {
         }
       })
       .catch(() => {});
-    return () => clearInterval(pingTimer);
+    return () => {
+      clearInterval(pingTimer);
+      window.removeEventListener("ani3lix:storage-changed", onStorageSync);
+    };
   }, []);
 
   useEffect(() => {

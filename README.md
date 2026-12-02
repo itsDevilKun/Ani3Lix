@@ -48,7 +48,7 @@
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
   - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** episode badges, manual watched toggle & *"Mark 1-X watched"*, 1-tap **Share** button, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Episode Discussion** (Giscus / Disqus / local notes).
-  - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), auto-detect **Telegram Mini App** user name/avatar & deep links (`startapp=watch_<id>_<ep>`), filter Watchlist by status (**Watching**, **Plan to Watch**, **Completed**, **On Hold**), connect & sync your **AniList** account, and Export/Import JSON backups.
+  - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), auto-detect **Telegram Mini App** user name/avatar & deep links (`startapp=watch_<id>_<ep>`), sign in to **Ani3Lix Cloud Accounts** (cross-device sync via Upstash Redis), filter Watchlist by status (**Watching**, **Plan to Watch**, **Completed**, **On Hold**), connect & sync your **AniList** account, and Export/Import JSON backups.
   - **Settings (`/settings`)**: Centralized controls for the 6 live themes, default audio (`Sub`/`Dub`), Auto-Next, Auto-Skip OP/ED, subtitle size (`S`/`M`/`L`), episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
   - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
@@ -71,6 +71,7 @@ Unified Server (server/proxy.js)
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
  ├── /api/engine/*      → Embedded Anivexa-API 2.3 stream engine (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
+ ├── /api/auth/* & /api/cloud/sync → Free cloud accounts & cross-device sync (Upstash Redis)
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
  ├── /api/ping & /api/stats → Active user heartbeat & 3-hour Telegram channel broadcast
  └── /api/config        → Public runtime config (ads, support URL, AniList ID, comments)
@@ -89,8 +90,9 @@ Unified Server (server/proxy.js)
 | Variable | Default | Description |
 |---|---|---|
 | `CACHE_ENABLED` | `true` | Enables Anivexa-API in-memory & disk caching |
-| `UPSTASH_REDIS_REST_URL` | — | Optional Upstash Redis URL for persistent cache across deploys |
-| `UPSTASH_REDIS_REST_TOKEN` | — | Optional Upstash Redis token |
+| `UPSTASH_REDIS_REST_URL` | — | Free Upstash Redis URL for persistent cache across deploys & Cloud Accounts |
+| `UPSTASH_REDIS_REST_TOKEN` | — | Free Upstash Redis token |
+| `AUTH_SECRET` | *(auto)* | Optional HMAC secret for signing Cloud Account session tokens |
 | `ANILIST_CLIENT_ID` | — | AniList OAuth Client ID for 1-click user login & sync |
 | `GISCUS_REPO` | — | GitHub repo (`owner/repo`) for Giscus episode comments |
 | `GISCUS_REPO_ID` | — | Giscus repository ID |

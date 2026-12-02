@@ -19,6 +19,9 @@ function safeRead(key, fallback) {
 function safeWrite(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ani3lix:storage-changed"));
+    }
   } catch {
     // ignore quota errors
   }
@@ -232,6 +235,8 @@ export function exportBackupData() {
     exportedAt: new Date().toISOString(),
     watchlist: getWatchlist(),
     history: getHistory(),
+    watchedEps: safeRead(WATCHED_EPS_KEY, {}),
+    localProfile: getLocalProfile(),
     preferredProvider: getPreferredProvider(),
     playerPrefs: getPlayerPrefs(),
   };
@@ -287,6 +292,23 @@ export function importBackupData(data) {
     const seen = new Set(clean.map((i) => i.id));
     const merged = [...clean, ...existing.filter((i) => !seen.has(Number(i.id)))].slice(0, 40);
     safeWrite(HISTORY_KEY, merged);
+  }
+  if (data.watchedEps && typeof data.watchedEps === "object" && !Array.isArray(data.watchedEps)) {
+    const existingAll = safeRead(WATCHED_EPS_KEY, {});
+    const mergedAll = { ...existingAll };
+    for (const [k, list] of Object.entries(data.watchedEps)) {
+      if (!/^\d+$/.test(k) || !Array.isArray(list)) continue;
+      const prev = Array.isArray(mergedAll[k]) ? mergedAll[k] : [];
+      const set = new Set([...prev, ...list.map(Number).filter(Number.isFinite)]);
+      mergedAll[k] = Array.from(set);
+    }
+    safeWrite(WATCHED_EPS_KEY, mergedAll);
+  }
+  if (data.localProfile && typeof data.localProfile === "object") {
+    setLocalProfile({
+      displayName: String(data.localProfile.displayName || "Otaku Guest").slice(0, 32),
+      bio: String(data.localProfile.bio || "Streaming anime on Ani3Lix").slice(0, 80),
+    });
   }
   if (typeof data.preferredProvider === "string" && /^[a-z0-9_-]{1,32}$/i.test(data.preferredProvider)) {
     setPreferredProvider(data.preferredProvider);

@@ -128,6 +128,7 @@ export default function VideoPlayer({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [speedBoost, setSpeedBoost] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [hoverSeek, setHoverSeek] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
@@ -1107,8 +1108,25 @@ export default function VideoPlayer({
                 onClick={(e) => e.stopPropagation()}
                 className="space-y-2 px-3 pb-2.5 sm:px-4 sm:pb-3 pointer-events-auto"
               >
-                {/* Custom Violet Progress Track */}
-                <div className="relative flex h-5 items-center">
+                {/* Custom Progress Track + Hover Timestamp Tooltip */}
+                <div
+                  className="relative flex h-5 items-center"
+                  onMouseMove={(e) => {
+                    if (!duration) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                    setHoverSeek({ pct: pct * 100, time: pct * duration });
+                  }}
+                  onMouseLeave={() => setHoverSeek(null)}
+                >
+                  {hoverSeek && (
+                    <div
+                      className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md glass-menu px-2 py-0.5 text-[10px] font-bold text-white shadow"
+                      style={{ left: `${hoverSeek.pct}%` }}
+                    >
+                      {formatTime(hoverSeek.time)}
+                    </div>
+                  )}
                   <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/20">
                     <div
                       className="absolute inset-y-0 left-0 bg-white/30"

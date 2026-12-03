@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart, ArrowUp } from "lucide-react";
 import Navbar from "./components/Navbar";
 import UpdateModal from "./components/UpdateModal";
 import HomePage from "./pages/HomePage";
@@ -36,6 +36,13 @@ export default function App() {
   const [updates, setUpdates] = useState({ latestSha: "", commits: [] });
   const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
   const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
+  const [showBackTop, setShowBackTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackTop(window.scrollY > 600);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     const onPop = () => setLoc(parseLocation());
@@ -225,6 +232,17 @@ export default function App() {
           </a>
         )}
       </footer>
+      {showBackTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Back to top"
+          title="Back to top"
+          className="fixed bottom-20 right-4 z-40 md:bottom-6 md:right-6 flex h-10 w-10 items-center justify-center rounded-full glass-pill-active text-white shadow-xl transition hover:scale-105 active:scale-95"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      )}
     </div>
     </SiteConfigContext.Provider>
   );

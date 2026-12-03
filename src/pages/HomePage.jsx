@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X } from "lucide-react";
 import { fetchHome, pickTitle } from "../lib/api";
-import { getHistory, getWatchlist } from "../lib/storage";
+import { getHistory, getWatchlist, removeHistoryItem } from "../lib/storage";
 import { useSiteConfig } from "../lib/config";
 import HeroSpotlight from "../components/HeroSpotlight";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
 
-function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, renderSubtitle }) {
+function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, renderSubtitle, onRemove }) {
   if (!items.length) return null;
   return (
     <section className="space-y-3 sm:space-y-4">
@@ -29,12 +29,26 @@ function SectionRow({ title, icon: Icon, items = [], onSelect, onViewAll, render
       {/* Horizontal snap-scroll on mobile, grid on sm+ */}
       <div className="flex gap-3 overflow-x-auto snap-x no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
         {items.slice(0, 12).map((anime) => (
-          <div key={anime.id} className="w-[136px] shrink-0 snap-start sm:w-auto">
+          <div key={anime.id} className="relative group/row w-[136px] shrink-0 snap-start sm:w-auto">
             <AnimeCard
               anime={anime}
               subtitle={renderSubtitle ? renderSubtitle(anime) : undefined}
               onClick={() => onSelect(anime)}
             />
+            {onRemove && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove(anime.id);
+                }}
+                title="Remove from Continue Watching"
+                aria-label="Remove from Continue Watching"
+                className="absolute right-2 bottom-9 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 opacity-85 sm:opacity-0 sm:group-hover/row:opacity-100 hover:bg-violet-600 hover:text-white transition"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -187,6 +201,7 @@ export default function HomePage({ navigate }) {
                     }`
                   )
                 }
+                onRemove={(id) => setHistory(removeHistoryItem(id))}
                 onViewAll={() => navigate("/profile?tab=history")}
               />
             )}

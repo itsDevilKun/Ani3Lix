@@ -4,11 +4,34 @@ import { searchAnime, pickTitle } from "../lib/api";
 import { getAniListAuth } from "../lib/anilistSync";
 import { getTelegramUser } from "../lib/telegram";
 
+const RECENT_SEARCHES_KEY = "ani3lix_recent_searches_v1";
+const QUICK_GENRES = ["Action", "Romance", "Fantasy", "Sci-Fi", "Comedy", "Thriller"];
+
+function readRecentSearches() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || "[]");
+    return Array.isArray(raw) ? raw.slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(term) {
+  const clean = String(term || "").trim();
+  if (clean.length < 2) return readRecentSearches();
+  const next = [clean, ...readRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+  try {
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
 export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
+  const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
   const boxRef = useRef(null);
 
   useEffect(() => {
@@ -44,9 +67,11 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!query.trim()) return;
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setRecentSearches(saveRecentSearch(trimmed));
     setOpenDropdown(false);
-    navigate(`/browse?q=${encodeURIComponent(query.trim())}`);
+    navigate(`/browse?q=${encodeURIComponent(trimmed)}`);
   }
 
   const navItems = [
@@ -113,8 +138,11 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               <input
                 type="text"
                 value={query}
-                onFocus={() => results.length > 0 && setOpenDropdown(true)}
-                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setOpenDropdown(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setOpenDropdown(true);
+                }}
                 placeholder="Search anime..."
                 className="w-full rounded-full glass-pill py-1.5 sm:py-2 pl-9 pr-8 text-sm text-white placeholder-zinc-400 outline-none transition focus:border-violet-400/70"
               />
@@ -134,7 +162,63 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
 
               {openDropdown && (
                 <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl glass-menu">
-                  {searching ? (
+                  {query.trim().length < 2 ? (
+                    <div className="p-3.5 space-y-3">
+                      {recentSearches.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            <span>Recent Searches</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {}
+                                setRecentSearches([]);
+                              }}
+                              className="text-zinc-400 hover:text-white"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {recentSearches.map((term) => (
+                              <button
+                                key={term}
+                                type="button"
+                                onClick={() => {
+                                  setOpenDropdown(false);
+                                  setQuery("");
+                                  navigate(`/browse?q=${encodeURIComponent(term)}`);
+                                }}
+                                className="rounded-full glass-pill px-2.5 py-1 text-xs text-zinc-200 hover:text-white"
+                              >
+                                {term}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Popular Genres
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {QUICK_GENRES.map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => {
+                                setOpenDropdown(false);
+                                navigate(`/browse?genre=${encodeURIComponent(g)}`);
+                              }}
+                              className="rounded-full glass-pill px-2.5 py-1 text-xs font-medium text-violet-200 hover:text-white"
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : searching ? (
                     <div className="p-4 text-center text-xs text-zinc-300">Searching...</div>
                   ) : results.length === 0 ? (
                     <div className="p-4 text-center text-xs text-zinc-300">No results found</div>
@@ -145,6 +229,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
                           key={anime.id}
                           type="button"
                           onClick={() => {
+                            setRecentSearches(saveRecentSearch(query.trim()));
                             setOpenDropdown(false);
                             setQuery("");
                             navigate(`/watch/${anime.id}`);

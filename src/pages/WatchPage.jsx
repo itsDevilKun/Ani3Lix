@@ -17,6 +17,7 @@ import {
   Users,
   Share2,
   CheckCheck,
+  Lightbulb,
 } from "lucide-react";
 import {
   PROVIDER_META,
@@ -115,6 +116,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
 
   const [autoNext, setAutoNext] = useState(() => initialPlayerPrefs.autoNext !== false);
   const [theaterMode, setTheaterMode] = useState(false);
+  const [lightsOff, setLightsOff] = useState(false);
   const [epViewMode, setEpViewMode] = useState(() =>
     initialPlayerPrefs.epViewMode === "list" ? "list" : "grid"
   );
@@ -498,9 +500,20 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
 
   return (
     <div className="space-y-5 sm:space-y-8">
+      {lightsOff && (
+        <div
+          onClick={() => setLightsOff(false)}
+          className="fixed inset-0 z-30 bg-black/85 backdrop-blur-sm transition-opacity"
+          aria-label="Turn lights back on"
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
         {/* Player & Controls */}
-        <div className={`space-y-3 sm:space-y-4 ${theaterMode ? "lg:col-span-12" : "lg:col-span-8"}`}>
+        <div
+          className={`space-y-3 sm:space-y-4 ${
+            lightsOff ? "relative z-40" : ""
+          } ${theaterMode ? "lg:col-span-12" : "lg:col-span-8"}`}
+        >
           <VideoPlayer
             source={activeSource}
             embed={activeEmbed}
@@ -584,27 +597,40 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 )}
               </div>
 
-              {providersMap[selectedProvider] && (
-                <div className="flex shrink-0 items-center rounded-xl border border-white/10 bg-obsidian p-0.5">
-                  {["sub", "dub"].map((mode) => {
-                    const count = providersMap[selectedProvider]?.[mode]?.length || 0;
-                    return (
-                      <button
-                        key={mode}
-                        disabled={count === 0}
-                        onClick={() => setAudio(mode)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition ${
-                          audio === mode
-                            ? "bg-violet-600 text-white"
-                            : "text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
-                        }`}
-                      >
-                        {mode} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLightsOff((v) => !v)}
+                  title={lightsOff ? "Turn lights on" : "Lights off focus mode"}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    lightsOff ? "glass-pill-active text-white" : "glass-pill text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{lightsOff ? "Lights On" : "Lights Off"}</span>
+                </button>
+                {providersMap[selectedProvider] && (
+                  <div className="flex shrink-0 items-center rounded-xl border border-white/10 bg-obsidian p-0.5">
+                    {["sub", "dub"].map((mode) => {
+                      const count = providersMap[selectedProvider]?.[mode]?.length || 0;
+                      return (
+                        <button
+                          key={mode}
+                          disabled={count === 0}
+                          onClick={() => setAudio(mode)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition ${
+                            audio === mode
+                              ? "bg-violet-600 text-white"
+                              : "text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+                          }`}
+                        >
+                          {mode} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Horizontal scrollable Providers on mobile */}

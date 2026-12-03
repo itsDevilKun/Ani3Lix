@@ -137,9 +137,12 @@ export function getPlayerPrefs() {
     autoSkip: false,
     autoNext: true,
     defaultAudio: "sub",
+    titleLang: "english",
     epViewMode: "grid",
     volume: 1,
+    seekSeconds: 10,
     subSize: "md",
+    subColor: "#ffffff",
     subBg: "box",
     subOffset: "normal",
     videoFit: "contain",
@@ -324,8 +327,11 @@ export function importBackupData(data) {
     if (typeof p.autoSkip === "boolean") safePrefs.autoSkip = p.autoSkip;
     if (typeof p.autoNext === "boolean") safePrefs.autoNext = p.autoNext;
     if (p.defaultAudio === "sub" || p.defaultAudio === "dub") safePrefs.defaultAudio = p.defaultAudio;
+    if (p.titleLang === "english" || p.titleLang === "romaji") safePrefs.titleLang = p.titleLang;
     if (p.epViewMode === "grid" || p.epViewMode === "list") safePrefs.epViewMode = p.epViewMode;
+    if ([5, 10, 15, 30].includes(Number(p.seekSeconds))) safePrefs.seekSeconds = Number(p.seekSeconds);
     if (["sm", "md", "lg"].includes(p.subSize)) safePrefs.subSize = p.subSize;
+    if (["#ffffff", "#fde047", "#67e8f9", "#6ee7b7"].includes(p.subColor)) safePrefs.subColor = p.subColor;
     if (["box", "outline"].includes(p.subBg)) safePrefs.subBg = p.subBg;
     if (["normal", "raised"].includes(p.subOffset)) safePrefs.subOffset = p.subOffset;
     if (["contain", "cover", "fill"].includes(p.videoFit)) safePrefs.videoFit = p.videoFit;

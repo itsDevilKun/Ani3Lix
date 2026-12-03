@@ -1,3 +1,5 @@
+import { getPlayerPrefs } from "./storage";
+
 export const PROVIDER_META = {
   reanime: { label: "Reanime", badge: "Multi-Server" },
   anihq: { label: "AniHQ", badge: "Sub / Dub" },
@@ -16,6 +18,10 @@ export const PROVIDER_META = {
 
 export function pickTitle(titleObj) {
   if (!titleObj) return "Untitled Anime";
+  const lang = getPlayerPrefs().titleLang;
+  if (lang === "romaji") {
+    return titleObj.romaji || titleObj.english || titleObj.native || "Untitled Anime";
+  }
   return titleObj.english || titleObj.romaji || titleObj.native || "Untitled Anime";
 }
 

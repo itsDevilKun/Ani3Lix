@@ -160,7 +160,10 @@ export default function App() {
     <SiteConfigContext.Provider value={siteConfig}>
     <div className="relative min-h-screen bg-obsidian text-zinc-100 flex flex-col overflow-x-hidden">
       {/* Ambient backdrop glow for site-wide frosted glass refraction */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <div
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-500"
+        style={{ opacity: "var(--orb-opacity, 1)" }}
+      >
         <div
           className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full blur-[120px] transition-colors duration-700"
           style={{ background: "var(--orb-1)" }}

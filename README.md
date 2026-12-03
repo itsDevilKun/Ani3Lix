@@ -28,7 +28,7 @@
 
 ## ✨ Features
 
-- **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Crimson Rose* default, *Violet Night*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
+- **Liquid Glass UI, 12 Live Themes & Customizer**: Frosted-glass surfaces with adjustable **Glass Blur** (*Minimal / Balanced / Ultra*), toggleable **Ambient Orbs**, 12 preset themes (*Crimson Rose* default, *Violet Night*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*, *Neon Cyber*, *Midnight Cobalt*, *Blood Moon*, *Royal Amethyst*, *Arctic Frost*, *Copper Ember*), plus a **Custom Accent Color Picker**.
 - **Custom Frosted-Glass Video Player**:
   - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, **Lights Off** focus mode, **Fit / Fill / Stretch** aspect ratio toggle, **Cinema Glow** ambient lighting, seek-bar hover timestamp preview, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
   - Mobile double-tap seek (`±10s`), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.
@@ -49,7 +49,7 @@
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times, live countdowns, and a **My Watchlist Only** filter.
   - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** badges + **Skip Fillers** toggle, manual watched toggle & *"Mark 1-X watched"*, **Timestamped Share (`?t=`)**, **Live Episode Vibes/Reactions** (`🔥/❤️/😭/🤯`), live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Global Episode Discussion** (Ani3Lix Cloud Comments, Giscus, Disqus, or local notes).
   - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), auto-detect **Telegram Mini App** user name/avatar & deep links (`startapp=watch_<id>_<ep>`), sign in to **Ani3Lix Cloud Accounts** (cross-device sync via Upstash Redis), filter Watchlist by status (**Watching**, **Plan to Watch**, **Completed**, **On Hold**), connect & sync your **AniList** account, and Export/Import JSON backups.
-  - **Settings (`/settings`)**: Centralized controls for the 6 live themes, default audio (`Sub`/`Dub`), Auto-Next, Auto-Skip OP/ED, subtitle size (`S`/`M`/`L`), episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
+  - **Settings (`/settings`)**: Centralized controls for 12 themes + custom accent picker, Glass Blur, Ambient Orbs, **English / Romaji** title language, default audio (`Sub`/`Dub`), seek step (`5s`–`30s`), Auto-Next, Auto-Skip OP/ED, subtitle size/style/position/color, episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
   - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
 - **Non-Intrusive Monetization**: Env-configurable native/banner ad slots (`AdSlot`), Social Bar script injection, and optional Support link.

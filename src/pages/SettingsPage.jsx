@@ -16,8 +16,18 @@ import {
   Bell,
   Heart,
   Send,
+  Sparkles,
+  Languages,
 } from "lucide-react";
-import { THEMES, applyTheme, getSavedThemeId } from "../lib/themes";
+import {
+  THEMES,
+  applyTheme,
+  getSavedThemeId,
+  applyCustomAccent,
+  getCustomAccentHex,
+  getUiPrefs,
+  applyUiPrefs,
+} from "../lib/themes";
 import {
   getPlayerPrefs,
   setPlayerPrefs,
@@ -33,6 +43,8 @@ import { useSiteConfig, isSafeHttpUrl } from "../lib/config";
 export default function SettingsPage({ navigate, onOpenUpdates }) {
   const siteConfig = useSiteConfig();
   const [activeTheme, setActiveTheme] = useState(() => getSavedThemeId());
+  const [customHex, setCustomHex] = useState(() => getCustomAccentHex());
+  const [uiPrefs, setUiPrefs] = useState(() => getUiPrefs());
   const [prefs, setPrefs] = useState(() => getPlayerPrefs());
   const [preferredProvider, setPrefProviderState] = useState(() => getPreferredProvider());
   const [statusMsg, setStatusMsg] = useState("");
@@ -150,6 +162,81 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
             );
           })}
         </div>
+
+        {/* Custom Accent Color + Glass Customization */}
+        <div className="divide-y divide-white/10 border-t border-white/10 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <div>
+              <p className="text-sm font-semibold text-white">Custom Accent Color</p>
+              <p className="text-xs text-zinc-400">Pick any accent color for buttons & glow</p>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 rounded-full glass-pill px-3 py-1.5 text-xs font-semibold text-white">
+              <input
+                type="color"
+                value={customHex}
+                onChange={(e) => {
+                  const hex = e.target.value;
+                  setCustomHex(hex);
+                  setActiveTheme(applyCustomAccent(hex));
+                  notify(`Custom accent ${hex} applied`);
+                }}
+                className="h-5 w-5 cursor-pointer rounded-full border-0 bg-transparent p-0"
+              />
+              <span>{activeTheme === "custom" ? customHex.toUpperCase() : "Pick Color"}</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <div>
+              <p className="text-sm font-semibold text-white">Glass Blur</p>
+              <p className="text-xs text-zinc-400">Adjust frosted glass intensity</p>
+            </div>
+            <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+              {[
+                { id: "low", label: "Minimal" },
+                { id: "normal", label: "Balanced" },
+                { id: "high", label: "Ultra" },
+              ].map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setUiPrefs(applyUiPrefs({ blur: b.id }));
+                    notify(`Glass blur set to ${b.label}`);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                    uiPrefs.blur === b.id ? "glass-pill-active text-white" : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-zinc-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Ambient Background Orbs</p>
+                <p className="text-xs text-zinc-400">Turn off for minimal look or battery saving</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = applyUiPrefs({ orbs: !uiPrefs.orbs });
+                setUiPrefs(next);
+                notify(`Ambient orbs ${next.orbs ? "enabled" : "disabled"}`);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                uiPrefs.orbs ? "glass-pill-active text-white" : "glass-pill text-zinc-400"
+              }`}
+            >
+              {uiPrefs.orbs ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Playback Preferences */}
@@ -182,6 +269,63 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
                   }`}
                 >
                   {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Title Language */}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="flex items-center gap-2.5">
+              <Languages className="h-4 w-4 text-zinc-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Anime Title Language</p>
+                <p className="text-xs text-zinc-400">Display English or Japanese Romaji titles</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-full glass-pill p-1">
+              {[
+                { id: "english", label: "English" },
+                { id: "romaji", label: "Romaji" },
+              ].map((lang) => (
+                <button
+                  key={lang.id}
+                  type="button"
+                  onClick={() => updatePref({ titleLang: lang.id })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    (prefs.titleLang || "english") === lang.id
+                      ? "glass-pill-active text-white"
+                      : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Seek Step */}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="flex items-center gap-2.5">
+              <FastForward className="h-4 w-4 text-zinc-400" />
+              <div>
+                <p className="text-sm font-semibold text-white">Double-Tap / Seek Step</p>
+                <p className="text-xs text-zinc-400">Seconds to skip on double-tap or arrow keys</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+              {[5, 10, 15, 30].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => updatePref({ seekSeconds: sec })}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                    (prefs.seekSeconds || 10) === sec
+                      ? "glass-pill-active text-white"
+                      : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {sec}s
                 </button>
               ))}
             </div>
@@ -304,6 +448,25 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
                   >
                     {pos.label}
                   </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+                {[
+                  { id: "#ffffff", label: "White" },
+                  { id: "#fde047", label: "Yellow" },
+                  { id: "#67e8f9", label: "Cyan" },
+                  { id: "#6ee7b7", label: "Mint" },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => updatePref({ subColor: c.id })}
+                    title={c.label}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
+                      (prefs.subColor || "#ffffff") === c.id ? "ring-2 ring-white scale-105" : "opacity-75 hover:opacity-100"
+                    }`}
+                    style={{ backgroundColor: c.id }}
+                  />
                 ))}
               </div>
             </div>

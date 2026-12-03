@@ -123,8 +123,10 @@ export default function VideoPlayer({
   const [volume, setVolume] = useState(initialPrefs.volume ?? 1);
   const [autoSkip, setAutoSkip] = useState(Boolean(initialPrefs.autoSkip));
   const [subSize, setSubSize] = useState(initialPrefs.subSize || "md");
+  const [subColor, setSubColor] = useState(initialPrefs.subColor || "#ffffff");
   const [subBg, setSubBg] = useState(initialPrefs.subBg || "box");
   const [subOffset, setSubOffset] = useState(initialPrefs.subOffset || "normal");
+  const [seekSeconds] = useState(initialPrefs.seekSeconds || 10);
   const [videoFit, setVideoFit] = useState(initialPrefs.videoFit || "contain");
   const [cinemaGlow, setCinemaGlow] = useState(initialPrefs.cinemaGlow !== false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -385,9 +387,9 @@ export default function VideoPlayer({
       } else if (e.key.toLowerCase() === "m") {
         toggleMute();
       } else if (e.code === "ArrowRight" || e.key.toLowerCase() === "l") {
-        seekBy(10);
+        seekBy(seekSeconds);
       } else if (e.code === "ArrowLeft" || e.key.toLowerCase() === "j") {
-        seekBy(-10);
+        seekBy(-seekSeconds);
       } else if (e.code === "ArrowUp") {
         e.preventDefault();
         const nextVol = Math.min(1, Number(((video.volume || 0) + 0.1).toFixed(2)));
@@ -520,7 +522,7 @@ export default function VideoPlayer({
     const now = Date.now();
 
     if (side !== "center" && lastTapRef.current.side === side && now - lastTapRef.current.time < 300) {
-      seekBy(side === "left" ? -10 : 10);
+      seekBy(side === "left" ? -seekSeconds : seekSeconds);
       lastTapRef.current = { time: 0, side: null };
       return;
     }
@@ -705,8 +707,9 @@ export default function VideoPlayer({
                   {activeCues.map((c, idx) => (
                     <span
                       key={idx}
-                      className={`whitespace-pre-line font-semibold leading-snug text-white ${cueBgClass} ${fontSizeClass}`}
+                      className={`whitespace-pre-line font-semibold leading-snug ${cueBgClass} ${fontSizeClass}`}
                       style={{
+                        color: subColor,
                         textShadow:
                           subBg === "outline"
                             ? "0 0 4px #000, 0 2px 4px #000, 1px 1px 0 #000, -1px -1px 0 #000"
@@ -1012,6 +1015,20 @@ export default function VideoPlayer({
                         <button
                           type="button"
                           onClick={() => {
+                            const colors = ["#ffffff", "#fde047", "#67e8f9", "#6ee7b7"];
+                            const next = colors[(colors.indexOf(subColor) + 1) % colors.length];
+                            setSubColor(next);
+                            setPlayerPrefs({ subColor: next });
+                          }}
+                          title="Subtitle Color"
+                          className="inline-flex items-center gap-1 rounded-full glass-pill px-2.5 py-1 text-[10px] font-semibold text-zinc-200 hover:text-white"
+                        >
+                          <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: subColor }} />
+                          Color
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
                             const order = ["contain", "cover", "fill"];
                             const next = order[(order.indexOf(videoFit) + 1) % order.length];
                             setVideoFit(next);
@@ -1095,9 +1112,9 @@ export default function VideoPlayer({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    seekBy(-10);
+                    seekBy(-seekSeconds);
                   }}
-                  aria-label="Rewind 10 seconds"
+                  aria-label={`Rewind ${seekSeconds} seconds`}
                   className="rounded-full glass-pill p-2.5 sm:p-3 text-white transition active:scale-90"
                 >
                   <RotateCcw className="h-5 w-5" />
@@ -1121,9 +1138,9 @@ export default function VideoPlayer({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    seekBy(10);
+                    seekBy(seekSeconds);
                   }}
-                  aria-label="Forward 10 seconds"
+                  aria-label={`Forward ${seekSeconds} seconds`}
                   className="rounded-full glass-pill p-2.5 sm:p-3 text-white transition active:scale-90"
                 >
                   <RotateCw className="h-5 w-5" />

@@ -85,10 +85,15 @@ export default function MiniPlayer({ miniPlayer, onClose, onExpand }) {
         <video
           ref={videoRef}
           playsInline
-          onPlay={() => setPlaying(true)}
+          onPlay={() => {
+            setPlaying(true);
+            setBuffering(false);
+          }}
           onPause={() => setPlaying(false)}
           onWaiting={() => setBuffering(true)}
           onPlaying={() => setBuffering(false)}
+          onCanPlay={() => setBuffering(false)}
+          onError={() => setBuffering(false)}
           onTimeUpdate={(e) => {
             setCurrentTime(e.currentTarget.currentTime);
             if (Number.isFinite(e.currentTarget.duration)) {

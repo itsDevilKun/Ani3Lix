@@ -109,6 +109,7 @@ export default function VideoPlayer({
   const touchGestureRef = useRef(null);
   const didSwipeRef = useRef(false);
   const skipBannerTimerRef = useRef(null);
+  const seekToastTimerRef = useRef(null);
   const onSourceErrorRef = useRef(onSourceError);
   onSourceErrorRef.current = onSourceError;
   const navRef = useRef({ hasPrev, hasNext, onPrev, onNext });
@@ -134,6 +135,8 @@ export default function VideoPlayer({
   const [subBg, setSubBg] = useState(initialPrefs.subBg || "box");
   const [subOffset, setSubOffset] = useState(initialPrefs.subOffset || "normal");
   const [seekSeconds] = useState(initialPrefs.seekSeconds || 10);
+  const seekSecondsRef = useRef(seekSeconds);
+  seekSecondsRef.current = seekSeconds;
   const [videoFit, setVideoFit] = useState(initialPrefs.videoFit || "contain");
   const [cinemaGlow, setCinemaGlow] = useState(initialPrefs.cinemaGlow !== false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -397,9 +400,9 @@ export default function VideoPlayer({
       } else if (e.key.toLowerCase() === "m") {
         toggleMute();
       } else if (e.code === "ArrowRight" || e.key.toLowerCase() === "l") {
-        seekBy(seekSeconds);
+        seekBy(seekSecondsRef.current);
       } else if (e.code === "ArrowLeft" || e.key.toLowerCase() === "j") {
-        seekBy(-seekSeconds);
+        seekBy(-seekSecondsRef.current);
       } else if (e.code === "ArrowUp") {
         e.preventDefault();
         const nextVol = Math.min(1, Number(((video.volume || 0) + 0.1).toFixed(2)));
@@ -408,8 +411,7 @@ export default function VideoPlayer({
         setVolume(nextVol);
         setMuted(false);
         setPlayerPrefs({ volume: nextVol });
-        setSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
-        setTimeout(() => setSeekToast(null), 650);
+        showSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
       } else if (e.code === "ArrowDown") {
         e.preventDefault();
         const nextVol = Math.max(0, Number(((video.volume || 0) - 0.1).toFixed(2)));
@@ -417,8 +419,7 @@ export default function VideoPlayer({
         setVolume(nextVol);
         setMuted(nextVol === 0);
         setPlayerPrefs({ volume: nextVol });
-        setSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
-        setTimeout(() => setSeekToast(null), 650);
+        showSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
       } else if (e.key.toLowerCase() === "n" && navRef.current.hasNext) {
         navRef.current.onNext?.();
       } else if (e.key.toLowerCase() === "p" && navRef.current.hasPrev) {
@@ -450,14 +451,19 @@ export default function VideoPlayer({
     revealControls();
   }
 
+  function showSeekToast(msg) {
+    clearTimeout(seekToastTimerRef.current);
+    setSeekToast(msg);
+    seekToastTimerRef.current = setTimeout(() => setSeekToast(null), 650);
+  }
+
   function seekBy(delta) {
     const video = videoRef.current;
     if (!video) return;
     const next = Math.max(0, Math.min(video.duration || 0, video.currentTime + delta));
     video.currentTime = next;
     setCurrentTime(next);
-    setSeekToast(delta > 0 ? `+${delta}s` : `${delta}s`);
-    setTimeout(() => setSeekToast(null), 650);
+    showSeekToast(delta > 0 ? `+${delta}s` : `${delta}s`);
     revealControls();
   }
 
@@ -832,6 +838,7 @@ export default function VideoPlayer({
             {/* Tap / Double-Tap / Swipe / Hold-2x Gesture Layer */}
             <div
               onClick={handleStageClick}
+              onContextMenu={(e) => e.preventDefault()}
               onPointerDown={startSpeedHold}
               onPointerUp={endSpeedHold}
               onPointerLeave={endSpeedHold}
@@ -840,7 +847,7 @@ export default function VideoPlayer({
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
               onTouchCancel={handleTouchEnd}
-              className="absolute inset-0 z-10 touch-none"
+              className="absolute inset-0 z-10 touch-none select-none"
             />
 
             {/* Hold-2x Speed Pill */}
@@ -885,7 +892,7 @@ export default function VideoPlayer({
             {skippedBanner && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full glass-panel px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white shadow-lg"
+                className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-full glass-panel px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white shadow-lg"
               >
                 <span>Auto-skipped {skippedBanner.type === "intro" ? "Intro" : "Outro"}</span>
                 <button
@@ -970,6 +977,45 @@ export default function VideoPlayer({
               </button>
             )}
 
+            {/* Keyboard Shortcuts Cheat Sheet Overlay */}
+            {showShortcuts && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowShortcuts(false);
+                }}
+                className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-xs rounded-2xl glass-menu p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-white">
+                      Player Shortcuts
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowShortcuts(false)}
+                      className="rounded-full glass-pill p-1 text-zinc-300 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 text-[11px] text-zinc-200">
+                    <div className="flex justify-between"><span>Play / Pause</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space / K</kbd></div>
+                    <div className="flex justify-between"><span>Seek ±{seekSeconds}s</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">← / → or J / L</kbd></div>
+                    <div className="flex justify-between"><span>Volume ±10%</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑ / ↓</kbd></div>
+                    <div className="flex justify-between"><span>Prev / Next Ep</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">P / N</kbd></div>
+                    <div className="flex justify-between"><span>2× Speed (Hold)</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Long Press</kbd></div>
+                    <div className="flex justify-between"><span>Fullscreen</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">F</kbd></div>
+                    <div className="flex justify-between"><span>Mute</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">M</kbd></div>
+                    <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">?</kbd></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Custom Frosted Glass Controls Overlay */}
             <div
               className={`absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/15 to-black/45 transition-opacity duration-200 pointer-events-none ${
@@ -977,8 +1023,8 @@ export default function VideoPlayer({
               }`}
             >
               {/* Top Bar */}
-              <div className="flex items-center justify-end gap-2 p-3 pointer-events-auto">
-                <div className="relative">
+              <div className="flex items-center justify-end gap-2 p-3 pointer-events-none">
+                <div className="relative pointer-events-auto">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1211,45 +1257,6 @@ export default function VideoPlayer({
                   )}
                 </div>
               </div>
-
-              {/* Keyboard Shortcuts Cheat Sheet Overlay */}
-              {showShortcuts && (
-                <div
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowShortcuts(false);
-                  }}
-                  className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-                >
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-xs rounded-2xl glass-menu p-4 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-extrabold uppercase tracking-wider text-white">
-                        Player Shortcuts
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowShortcuts(false)}
-                        className="rounded-full glass-pill p-1 text-zinc-300 hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="space-y-1.5 text-[11px] text-zinc-200">
-                      <div className="flex justify-between"><span>Play / Pause</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space / K</kbd></div>
-                      <div className="flex justify-between"><span>Seek ±10s</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">← / → or J / L</kbd></div>
-                      <div className="flex justify-between"><span>Volume ±10%</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑ / ↓</kbd></div>
-                      <div className="flex justify-between"><span>Prev / Next Ep</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">P / N</kbd></div>
-                      <div className="flex justify-between"><span>2× Speed (Hold)</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Long Press</kbd></div>
-                      <div className="flex justify-between"><span>Fullscreen</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">F</kbd></div>
-                      <div className="flex justify-between"><span>Mute</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">M</kbd></div>
-                      <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">?</kbd></div>
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {/* Center Play / Seek Buttons */}
               <div className="flex items-center justify-center gap-6 sm:gap-10 pointer-events-auto">

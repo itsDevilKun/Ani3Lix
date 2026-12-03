@@ -104,6 +104,8 @@ export default function VideoPlayer({
   const holdingSpeedRef = useRef(false);
   const onSourceErrorRef = useRef(onSourceError);
   onSourceErrorRef.current = onSourceError;
+  const navRef = useRef({ hasPrev, hasNext, onPrev, onNext });
+  navRef.current = { hasPrev, hasNext, onPrev, onNext };
 
   const [levels, setLevels] = useState([]);
   const [currentLevel, setCurrentLevel] = useState(-1);
@@ -386,6 +388,29 @@ export default function VideoPlayer({
         seekBy(10);
       } else if (e.code === "ArrowLeft" || e.key.toLowerCase() === "j") {
         seekBy(-10);
+      } else if (e.code === "ArrowUp") {
+        e.preventDefault();
+        const nextVol = Math.min(1, Number(((video.volume || 0) + 0.1).toFixed(2)));
+        video.volume = nextVol;
+        video.muted = false;
+        setVolume(nextVol);
+        setMuted(false);
+        setPlayerPrefs({ volume: nextVol });
+        setSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
+        setTimeout(() => setSeekToast(null), 650);
+      } else if (e.code === "ArrowDown") {
+        e.preventDefault();
+        const nextVol = Math.max(0, Number(((video.volume || 0) - 0.1).toFixed(2)));
+        video.volume = nextVol;
+        setVolume(nextVol);
+        setMuted(nextVol === 0);
+        setPlayerPrefs({ volume: nextVol });
+        setSeekToast(`Vol ${Math.round(nextVol * 100)}%`);
+        setTimeout(() => setSeekToast(null), 650);
+      } else if (e.key.toLowerCase() === "n" && navRef.current.hasNext) {
+        navRef.current.onNext?.();
+      } else if (e.key.toLowerCase() === "p" && navRef.current.hasPrev) {
+        navRef.current.onPrev?.();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1054,6 +1079,8 @@ export default function VideoPlayer({
                     <div className="space-y-1.5 text-[11px] text-zinc-200">
                       <div className="flex justify-between"><span>Play / Pause</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space / K</kbd></div>
                       <div className="flex justify-between"><span>Seek ±10s</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">← / → or J / L</kbd></div>
+                      <div className="flex justify-between"><span>Volume ±10%</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑ / ↓</kbd></div>
+                      <div className="flex justify-between"><span>Prev / Next Ep</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">P / N</kbd></div>
                       <div className="flex justify-between"><span>2× Speed (Hold)</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Long Press</kbd></div>
                       <div className="flex justify-between"><span>Fullscreen</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">F</kbd></div>
                       <div className="flex justify-between"><span>Mute</span><kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">M</kbd></div>

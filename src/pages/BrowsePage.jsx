@@ -27,7 +27,10 @@ const SORTS = [
   { value: "POPULARITY_DESC", label: "Most Popular" },
   { value: "SCORE_DESC", label: "Top Rated" },
   { value: "START_DATE_DESC", label: "Newest" },
+  { value: "TITLE_ROMAJI", label: "A–Z Title" },
 ];
+
+const ALPHA_BAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 const YEARS = Array.from({ length: 2027 - 1990 }, (_, i) => 2026 - i);
 
@@ -101,7 +104,20 @@ export default function BrowsePage({ queryParams, navigate }) {
         if (!cancelled) setLoading(false);
       });
 
-    return () => {
+    const hasAnyFilter = Boolean(q || genre || format || status || season || year || country);
+
+  function resetAllFilters() {
+    setQ("");
+    setGenre("");
+    setFormat("");
+    setStatus("");
+    setSeason("");
+    setYear("");
+    setCountry("");
+    setSort("TRENDING_DESC");
+  }
+
+  return () => {
       cancelled = true;
     };
   }, [q, genre, format, status, season, year, country, sort]);
@@ -128,6 +144,19 @@ export default function BrowsePage({ queryParams, navigate }) {
     } finally {
       setLoadingMore(false);
     }
+  }
+
+  const hasAnyFilter = Boolean(q || genre || format || status || season || year || country);
+
+  function resetAllFilters() {
+    setQ("");
+    setGenre("");
+    setFormat("");
+    setStatus("");
+    setSeason("");
+    setYear("");
+    setCountry("");
+    setSort("TRENDING_DESC");
   }
 
   return (
@@ -227,6 +256,52 @@ export default function BrowsePage({ queryParams, navigate }) {
               {pickingRandom ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shuffle className="h-3.5 w-3.5" />}
               Surprise Me
             </button>
+
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="rounded-xl glass-pill px-3 py-2.5 text-xs font-semibold text-zinc-300 hover:text-white"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          {/* A-Z Quick Directory Bar */}
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setQ("");
+                if (sort === "TITLE_ROMAJI") setSort("TRENDING_DESC");
+              }}
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                !q && sort !== "TITLE_ROMAJI"
+                  ? "glass-pill-active text-white"
+                  : "glass-pill text-zinc-300 hover:text-white"
+              }`}
+            >
+              All
+            </button>
+            {ALPHA_BAR.map((letter) => {
+              const active = q.toUpperCase() === letter;
+              return (
+                <button
+                  key={letter}
+                  type="button"
+                  onClick={() => {
+                    setQ(letter);
+                    setSort("TITLE_ROMAJI");
+                  }}
+                  className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    active ? "glass-pill-active text-white" : "glass-pill text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {letter}
+                </button>
+              );
+            })}
           </div>
         </div>
 

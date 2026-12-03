@@ -593,6 +593,12 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                   <p className="truncate text-xs font-medium text-violet-400">
                     Episode {selectedEp.number}
                     {selectedEp.title ? ` — ${selectedEp.title}` : ""}
+                    {epMeta[String(selectedEp.number)]?.airdate
+                      ? ` • ${epMeta[String(selectedEp.number)].airdate}`
+                      : ""}
+                    {epMeta[String(selectedEp.number)]?.length
+                      ? ` • ${epMeta[String(selectedEp.number)].length}m`
+                      : ""}
                   </p>
                 )}
               </div>
@@ -632,6 +638,12 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 )}
               </div>
             </div>
+
+            {selectedEp && epMeta[String(selectedEp.number)]?.overview && (
+              <p className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs leading-relaxed text-zinc-300">
+                {epMeta[String(selectedEp.number)].overview}
+              </p>
+            )}
 
             {/* Horizontal scrollable Providers on mobile */}
             <div className="space-y-1.5">

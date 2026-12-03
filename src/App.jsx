@@ -16,6 +16,7 @@ const WatchPage = lazy(() => import("./pages/WatchPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const MiniPlayer = lazy(() => import("./components/MiniPlayer"));
+const GlobalChatDrawer = lazy(() => import("./components/GlobalChatDrawer"));
 
 function parseLocation() {
   const path = window.location.pathname || "/";
@@ -263,6 +264,9 @@ export default function App() {
           />
         </Suspense>
       )}
+      <Suspense fallback={null}>
+        <GlobalChatDrawer navigate={navigate} cloudEnabled={siteConfig.cloudEnabled} />
+      </Suspense>
     </div>
     </SiteConfigContext.Provider>
   );

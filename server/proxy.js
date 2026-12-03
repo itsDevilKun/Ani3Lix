@@ -1892,6 +1892,221 @@ const server = http.createServer(async (req, res) => {
       setCached("trending:live", payload, 60_000);
       return sendJson(res, 200, payload);
     }
+    const parseRedisJsonList = (arr) =>
+      Array.isArray(arr)
+        ? arr
+            .map((s) => {
+              try {
+                return JSON.parse(s);
+              } catch {
+                return null;
+              }
+            })
+            .filter(Boolean)
+        : [];
+    if (pathname === "/api/chat") {
+      const chatKey = "ani3lix:global_chat";
+      if (req.method === "GET") {
+        const activeUsers = pruneAndCountActiveUsers();
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 200, { messages: [], activeUsers, cloudEnabled: false });
+        }
+        const rawItems = await redisCmd(["LRANGE", chatKey, 0, 59]);
+        const messages = parseRedisJsonList(rawItems).reverse();
+        return sendJson(res, 200, { messages, activeUsers, cloudEnabled: true });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 503, { error: "Global chat requires Upstash Redis" });
+        }
+        if (!(await checkRateLimit("chat", req, 20, 60_000))) {
+          return sendJson(res, 429, { error: "Sending too fast — wait a moment" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 4 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const text = String(body?.text || "").trim();
+        if (!text || text.length > 300) {
+          return sendJson(res, 400, { error: "Message must be 1-300 characters" });
+        }
+        const verifiedUser = verifyAuthToken(req.headers.authorization);
+        const author = verifiedUser
+          ? `@${verifiedUser}`
+          : String(body?.author || "").trim().slice(0, 24) || "Viewer";
+        let animeTag = null;
+        if (body?.animeTag && Number(body.animeTag.id) > 0) {
+          animeTag = {
+            id: Number(body.animeTag.id),
+            title: String(body.animeTag.title || "Anime").slice(0, 80),
+            ep: Number(body.animeTag.ep) > 0 ? Number(body.animeTag.ep) : null,
+          };
+        }
+        const msg = {
+          id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
+          author,
+          verified: Boolean(verifiedUser),
+          text,
+          animeTag,
+          createdAt: Date.now(),
+        };
+        await redisCmd(["LPUSH", chatKey, JSON.stringify(msg)]);
+        await redisCmd(["LTRIM", chatKey, 0, 79]);
+        return sendJson(res, 201, { message: msg });
+      }
+    }
+    const reviewsMatch = pathname.match(/^\/api\/reviews\/(\d+)$/);
+    if (reviewsMatch) {
+      const rAnimeId = reviewsMatch[1];
+      const reviewKey = `ani3lix:reviews:${rAnimeId}`;
+      if (req.method === "GET") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 200, { reviews: [], avgRating: 0, count: 0, cloudEnabled: false });
+        }
+        const rawItems = await redisCmd(["LRANGE", reviewKey, 0, 49]);
+        const reviews = parseRedisJsonList(rawItems);
+        const count = reviews.length;
+        const avgRating =
+          count > 0
+            ? Number((reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / count).toFixed(1))
+            : 0;
+        return sendJson(res, 200, { reviews, avgRating, count, cloudEnabled: true });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 503, { error: "Community reviews require Upstash Redis" });
+        }
+        if (!(await checkRateLimit("reviews", req, 10, 60_000))) {
+          return sendJson(res, 429, { error: "Posting too fast — wait a moment" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 8 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const rating = Math.round(Number(body?.rating));
+        const text = String(body?.text || "").trim();
+        if (!Number.isFinite(rating) || rating < 1 || rating > 10) {
+          return sendJson(res, 400, { error: "Rating must be between 1 and 10" });
+        }
+        if (text.length < 5 || text.length > 600) {
+          return sendJson(res, 400, { error: "Review must be 5-600 characters" });
+        }
+        const verifiedUser = verifyAuthToken(req.headers.authorization);
+        const author = verifiedUser
+          ? `@${verifiedUser}`
+          : String(body?.author || "").trim().slice(0, 24) || "Viewer";
+        const review = {
+          id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
+          author,
+          verified: Boolean(verifiedUser),
+          rating,
+          spoiler: Boolean(body?.spoiler),
+          text,
+          createdAt: Date.now(),
+        };
+        await redisCmd(["LPUSH", reviewKey, JSON.stringify(review)]);
+        await redisCmd(["LTRIM", reviewKey, 0, 49]);
+        return sendJson(res, 201, { review });
+      }
+    }
+    const pollMatch = pathname.match(/^\/api\/poll\/(\d+)\/(\d+(?:\.\d+)?)$/);
+    if (pollMatch) {
+      const [, pAnimeId, pEp] = pollMatch;
+      const pollKey = `ani3lix:poll:${pAnimeId}:${pEp}`;
+      const parsePoll = (arr) => {
+        const counts = { masterpiece: 0, great: 0, good: 0, mid: 0 };
+        if (Array.isArray(arr)) {
+          for (let i = 0; i < arr.length; i += 2) {
+            if (arr[i] in counts) counts[arr[i]] = Number(arr[i + 1]) || 0;
+          }
+        }
+        return counts;
+      };
+      if (req.method === "GET") {
+        if (!CLOUD_ENABLED) {
+          return sendJson(res, 200, { counts: { masterpiece: 0, great: 0, good: 0, mid: 0 } });
+        }
+        const rawArr = await redisCmd(["HGETALL", pollKey]);
+        return sendJson(res, 200, { counts: parsePoll(rawArr) });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) return sendJson(res, 503, { error: "Polls require Upstash Redis" });
+        if (!(await checkRateLimit("poll", req, 20, 60_000))) {
+          return sendJson(res, 429, { error: "Slow down a bit!" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const choice = String(body?.choice || "");
+        if (!["masterpiece", "great", "good", "mid"].includes(choice)) {
+          return sendJson(res, 400, { error: "Invalid poll choice" });
+        }
+        await redisCmd(["HINCRBY", pollKey, choice, 1]);
+        const rawArr = await redisCmd(["HGETALL", pollKey]);
+        return sendJson(res, 200, { counts: parsePoll(rawArr) });
+      }
+    }
+    if (pathname === "/api/pulse") {
+      const pulseKey = "ani3lix:pulse";
+      if (req.method === "GET") {
+        const activeUsers = pruneAndCountActiveUsers();
+        if (!CLOUD_ENABLED) return sendJson(res, 200, { items: [], activeUsers });
+        const cached = getCached("community:pulse");
+        if (cached) return sendJson(res, 200, { ...cached, activeUsers });
+        const rawItems = await redisCmd(["LRANGE", pulseKey, 0, 29]);
+        const seen = new Set();
+        const items = [];
+        for (const entry of parseRedisJsonList(rawItems)) {
+          if (!entry?.animeId || seen.has(entry.animeId)) continue;
+          seen.add(entry.animeId);
+          items.push(entry);
+          if (items.length >= 12) break;
+        }
+        setCached("community:pulse", { items }, 15_000);
+        return sendJson(res, 200, { items, activeUsers });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) return sendJson(res, 200, { ok: false });
+        if (!(await checkRateLimit("pulse", req, 20, 60_000))) {
+          return sendJson(res, 429, { error: "Rate limit exceeded" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 2048);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const animeId = Number(body?.animeId);
+        const ep = Number(body?.episodeNumber);
+        if (!animeId || !ep) return sendJson(res, 400, { error: "Invalid pulse" });
+        const verifiedUser = verifyAuthToken(req.headers.authorization);
+        const author = verifiedUser
+          ? `@${verifiedUser}`
+          : String(body?.author || "").trim().slice(0, 24) || "Someone";
+        const item = {
+          animeId,
+          title: String(body?.title || "Anime").slice(0, 80),
+          coverImage: typeof body?.coverImage === "string" ? body.coverImage.slice(0, 300) : "",
+          episodeNumber: ep,
+          author,
+          updatedAt: Date.now(),
+        };
+        await redisCmd(["LPUSH", pulseKey, JSON.stringify(item)]);
+        await redisCmd(["LTRIM", pulseKey, 0, 29]);
+        return sendJson(res, 200, { ok: true });
+      }
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

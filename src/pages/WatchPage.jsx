@@ -48,13 +48,16 @@ import {
   setWatchlistStatus,
   toggleEpisodeWatched,
   toggleWatchlist,
+  getLocalProfile,
 } from "../lib/storage";
+import { getCloudAuth } from "../lib/cloudSync";
 import { useSiteConfig } from "../lib/config";
 import { pushEpisodeProgressToAniList } from "../lib/anilistSync";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
 import CommentsSection from "../components/CommentsSection";
+import ReviewsSection from "../components/ReviewsSection";
 
 const EPISODES_PER_PAGE = 50;
 
@@ -136,6 +139,8 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
   const [shareMsg, setShareMsg] = useState("");
   const [reactions, setReactions] = useState({ fire: 0, love: 0, feels: 0, peak: 0 });
   const [reactedSet, setReactedSet] = useState({});
+  const [pollCounts, setPollCounts] = useState({ masterpiece: 0, great: 0, good: 0, mid: 0 });
+  const [pollChoice, setPollChoice] = useState("");
 
   const lastSavedRef = useRef(0);
   const latestSecRef = useRef(0);
@@ -369,11 +374,22 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     } catch {
       setReactedSet({});
     }
+    try {
+      setPollChoice(localStorage.getItem(`ani3lix_poll_${animeId}_${epNum}`) || "");
+    } catch {
+      setPollChoice("");
+    }
     let cancelled = false;
     fetch(`/api/reactions/${animeId}/${epNum}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!cancelled && d?.counts) setReactions(d.counts);
+      })
+      .catch(() => {});
+    fetch(`/api/poll/${animeId}/${epNum}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.counts) setPollCounts(d.counts);
       })
       .catch(() => {});
     return () => {
@@ -440,6 +456,20 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
             averageScore: anime.averageScore,
           }),
         }).catch(() => {});
+        const token = getCloudAuth()?.token;
+        const pulseHeaders = { "Content-Type": "application/json" };
+        if (token) pulseHeaders.Authorization = `Bearer ${token}`;
+        fetch("/api/pulse", {
+          method: "POST",
+          headers: pulseHeaders,
+          body: JSON.stringify({
+            animeId: anime.id,
+            title: pickTitle(anime.title),
+            coverImage: anime.coverImage?.large || "",
+            episodeNumber: selectedEp.number,
+            author: getLocalProfile()?.name || "Viewer",
+          }),
+        }).catch(() => {});
       }
     }
   }
@@ -478,6 +508,23 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.counts) setReactions(data.counts);
+    } catch {}
+  }
+
+  async function handleVotePoll(choice) {
+    const epNum = selectedEp?.number;
+    if (!epNum || !siteConfig.cloudEnabled || pollChoice) return;
+    setPollChoice(choice);
+    setPollCounts((prev) => ({ ...prev, [choice]: (prev[choice] || 0) + 1 }));
+    try {
+      localStorage.setItem(`ani3lix_poll_${animeId}_${epNum}`, choice);
+      const res = await fetch(`/api/poll/${animeId}/${epNum}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.counts) setPollCounts(data.counts);
     } catch {}
   }
 
@@ -565,38 +612,78 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
             error={watchError}
           />
 
-          {/* Live Episode Reactions */}
+          {/* Live Episode Reactions & Poll */}
           {siteConfig.cloudEnabled && selectedEp && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl glass-panel px-4 py-2.5">
-              <span className="text-xs font-semibold text-zinc-400">
-                Episode {selectedEp.number} Vibes
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: "fire", emoji: "🔥", label: "Fire" },
-                  { id: "love", emoji: "❤️", label: "Love" },
-                  { id: "feels", emoji: "😭", label: "Feels" },
-                  { id: "peak", emoji: "🤯", label: "Peak" },
-                ].map((r) => {
-                  const active = Boolean(reactedSet[r.id]);
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => handleReact(r.id)}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        active
-                          ? "glass-pill-active text-white"
-                          : "glass-pill text-zinc-200 hover:text-white active:scale-95"
-                      }`}
-                    >
-                      <span>{r.emoji}</span>
-                      <span className="hidden sm:inline">{r.label}</span>
-                      <span className="text-[11px] opacity-80">{reactions[r.id] || 0}</span>
-                    </button>
-                  );
-                })}
+            <div className="rounded-2xl glass-panel px-4 py-2.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-zinc-400">
+                  Episode {selectedEp.number} Vibes
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: "fire", emoji: "🔥", label: "Fire" },
+                    { id: "love", emoji: "❤️", label: "Love" },
+                    { id: "feels", emoji: "😭", label: "Feels" },
+                    { id: "peak", emoji: "🤯", label: "Peak" },
+                  ].map((r) => {
+                    const active = Boolean(reactedSet[r.id]);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => handleReact(r.id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          active
+                            ? "glass-pill-active text-white"
+                            : "glass-pill text-zinc-200 hover:text-white active:scale-95"
+                        }`}
+                      >
+                        <span>{r.emoji}</span>
+                        <span className="hidden sm:inline">{r.label}</span>
+                        <span className="text-[11px] opacity-80">{reactions[r.id] || 0}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {(() => {
+                const totalVotes = Object.values(pollCounts).reduce((a, b) => a + (Number(b) || 0), 0);
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+                    <span className="text-[11px] font-semibold text-zinc-400">
+                      Rate Ep {selectedEp.number}{totalVotes > 0 ? ` (${totalVotes})` : ""}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: "masterpiece", label: "🤩 Masterpiece" },
+                        { id: "great", label: "🔥 Great" },
+                        { id: "good", label: "👍 Good" },
+                        { id: "mid", label: "😐 Mid" },
+                      ].map((opt) => {
+                        const count = Number(pollCounts[opt.id]) || 0;
+                        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                        const picked = pollChoice === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={Boolean(pollChoice)}
+                            onClick={() => handleVotePoll(opt.id)}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                              picked
+                                ? "glass-pill-active text-white"
+                                : "glass-pill text-zinc-300 hover:text-white disabled:opacity-75"
+                            }`}
+                          >
+                            {opt.label}{pollChoice ? ` ${pct}%` : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1231,6 +1318,8 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
           </div>
         </section>
       )}
+
+      <ReviewsSection animeId={animeId} cloudEnabled={siteConfig.cloudEnabled} />
 
       <CommentsSection
         animeId={animeId}

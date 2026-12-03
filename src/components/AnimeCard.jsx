@@ -52,10 +52,10 @@ export default function AnimeCard({ anime, onClick, subtitle }) {
           }}
           title={inList ? "Remove from Watchlist" : "Add to Watchlist"}
           aria-label={inList ? "Remove from Watchlist" : "Add to Watchlist"}
-          className={`absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full transition ${
+          className={`absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 backdrop-blur-md transition ${
             inList
               ? "glass-pill-active text-white opacity-100"
-              : "glass-pill text-zinc-200 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:text-white"
+              : "bg-black/70 text-zinc-200 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/85 hover:text-white"
           }`}
         >
           {inList ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
@@ -68,14 +68,14 @@ export default function AnimeCard({ anime, onClick, subtitle }) {
         </div>
 
         {anime.averageScore && (
-          <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full glass-pill px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+          <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full border border-white/15 bg-black/70 backdrop-blur-md px-2 py-0.5 text-[10px] font-semibold text-amber-300 shadow">
             <Star className="h-2.5 w-2.5 fill-amber-300" />
             {anime.averageScore}%
           </div>
         )}
 
         <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1 text-[10px] font-medium text-zinc-100">
-          <span className="truncate rounded-full glass-pill px-2 py-0.5">
+          <span className="truncate rounded-full border border-white/15 bg-black/70 backdrop-blur-md px-2 py-0.5">
             {subtitle ||
               (anime.nextAiringEpisode
                 ? `Ep ${anime.nextAiringEpisode.episode - 1}`
@@ -84,7 +84,7 @@ export default function AnimeCard({ anime, onClick, subtitle }) {
                 : anime.format || "TV")}
           </span>
           {anime.format && !subtitle && (
-            <span className="rounded-full glass-pill px-2 py-0.5 text-[9px] font-bold uppercase text-violet-200">
+            <span className="rounded-full border border-white/15 bg-black/70 backdrop-blur-md px-2 py-0.5 text-[9px] font-bold uppercase text-violet-200">
               {anime.format}
             </span>
           )}

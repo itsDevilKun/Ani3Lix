@@ -123,6 +123,8 @@ export default function VideoPlayer({
   const [subSize, setSubSize] = useState(initialPrefs.subSize || "md");
   const [subBg, setSubBg] = useState(initialPrefs.subBg || "box");
   const [subOffset, setSubOffset] = useState(initialPrefs.subOffset || "normal");
+  const [videoFit, setVideoFit] = useState(initialPrefs.videoFit || "contain");
+  const [cinemaGlow, setCinemaGlow] = useState(initialPrefs.cinemaGlow !== false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [speedBoost, setSpeedBoost] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -534,9 +536,17 @@ export default function VideoPlayer({
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
 
   const subSizeCss = subSize === "sm" ? "0.9rem" : subSize === "lg" ? "1.45rem" : "1.15rem";
+  const fitClass =
+    videoFit === "cover" ? "object-cover" : videoFit === "fill" ? "object-fill" : "object-contain";
 
   return (
-    <div className="-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/15 bg-black shadow-2xl">
+    <div
+      className={`-mx-4 sm:mx-0 overflow-hidden sm:rounded-2xl border-y sm:border border-white/15 bg-black transition-shadow duration-700 ${
+        cinemaGlow
+          ? "shadow-[0_0_65px_-12px_rgb(var(--accent-600)/0.55),0_20px_50px_rgba(0,0,0,0.7)]"
+          : "shadow-2xl"
+      }`}
+    >
       <style>{`video::cue { font-size: ${subSizeCss}; background: rgba(0,0,0,0.65); color: #fff; }`}</style>
       <div
         ref={containerRef}
@@ -635,7 +645,7 @@ export default function VideoPlayer({
                 setPlaying(false);
                 if (autoNext && hasNext) setNextCountdown(5);
               }}
-              className="h-full w-full bg-black object-contain"
+              className={`h-full w-full bg-black ${fitClass}`}
             />
 
             {/* Rendered HTML Subtitle Overlay */}
@@ -972,6 +982,31 @@ export default function VideoPlayer({
                           className="rounded-full glass-pill px-2.5 py-1 text-[10px] font-semibold text-zinc-200 hover:text-white"
                         >
                           Pos: {subOffset === "normal" ? "Low" : "High"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const order = ["contain", "cover", "fill"];
+                            const next = order[(order.indexOf(videoFit) + 1) % order.length];
+                            setVideoFit(next);
+                            setPlayerPrefs({ videoFit: next });
+                          }}
+                          className="rounded-full glass-pill px-2.5 py-1 text-[10px] font-semibold text-zinc-200 hover:text-white"
+                        >
+                          {videoFit === "cover" ? "Fill" : videoFit === "fill" ? "Stretch" : "Fit"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = !cinemaGlow;
+                            setCinemaGlow(next);
+                            setPlayerPrefs({ cinemaGlow: next });
+                          }}
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                            cinemaGlow ? "glass-pill-active text-white" : "glass-pill text-zinc-300"
+                          }`}
+                        >
+                          Glow
                         </button>
                         <button
                           type="button"

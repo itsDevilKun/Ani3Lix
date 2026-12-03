@@ -421,6 +421,20 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
       syncedEpRef.current = epKey;
       setWatchedEps(markEpisodeWatched(anime.id, selectedEp.number));
       pushEpisodeProgressToAniList(anime.id, selectedEp.number);
+      if (siteConfig.cloudEnabled) {
+        fetch(`/api/view/${anime.id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: anime.id,
+            title: anime.title,
+            coverImage: anime.coverImage,
+            format: anime.format,
+            episodes: anime.episodes,
+            averageScore: anime.averageScore,
+          }),
+        }).catch(() => {});
+      }
     }
   }
 

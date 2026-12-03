@@ -142,6 +142,8 @@ export function getPlayerPrefs() {
     subSize: "md",
     subBg: "box",
     subOffset: "normal",
+    videoFit: "contain",
+    cinemaGlow: true,
     ...safeRead(PLAYER_PREFS_KEY, {}),
   };
 }
@@ -272,6 +274,9 @@ function sanitizeImportedAnime(item) {
   if (Number.isFinite(Number(item.progressSeconds))) {
     out.progressSeconds = Math.max(0, Number(item.progressSeconds));
   }
+  if (Number.isFinite(Number(item.durationSeconds))) {
+    out.durationSeconds = Math.max(0, Number(item.durationSeconds));
+  }
   return out;
 }
 
@@ -323,6 +328,8 @@ export function importBackupData(data) {
     if (["sm", "md", "lg"].includes(p.subSize)) safePrefs.subSize = p.subSize;
     if (["box", "outline"].includes(p.subBg)) safePrefs.subBg = p.subBg;
     if (["normal", "raised"].includes(p.subOffset)) safePrefs.subOffset = p.subOffset;
+    if (["contain", "cover", "fill"].includes(p.videoFit)) safePrefs.videoFit = p.videoFit;
+    if (typeof p.cinemaGlow === "boolean") safePrefs.cinemaGlow = p.cinemaGlow;
     if (Number.isFinite(Number(p.volume))) safePrefs.volume = Math.min(1, Math.max(0, Number(p.volume)));
     setPlayerPrefs(safePrefs);
   }

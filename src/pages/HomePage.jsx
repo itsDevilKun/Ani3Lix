@@ -49,12 +49,19 @@ export default function HomePage({ navigate }) {
   const [error, setError] = useState(null);
   const [history, setHistory] = useState([]);
   const [watchlist, setWatchlist] = useState([]);
+  const [liveTrending, setLiveTrending] = useState([]);
   const [dismissedAlert, setDismissedAlert] = useState(false);
   const [rankTab, setRankTab] = useState("topAiring");
 
   useEffect(() => {
     setHistory(getHistory());
     setWatchlist(getWatchlist());
+    fetch("/api/trending/live")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.items)) setLiveTrending(d.items);
+      })
+      .catch(() => {});
     fetchHome()
       .then(setData)
       .catch((err) => setError(err.message))
@@ -203,6 +210,16 @@ export default function HomePage({ navigate }) {
         onSelect={(a) => navigate(`/watch/${a.id}`)}
         onViewAll={() => navigate("/browse?sort=TRENDING_DESC")}
       />
+
+      {liveTrending.length > 0 && (
+        <SectionRow
+          title="Hot on Ani3Lix Today"
+          icon={Sparkles}
+          items={liveTrending}
+          renderSubtitle={(a) => `${a._viewsToday} view${a._viewsToday === 1 ? "" : "s"} today`}
+          onSelect={(a) => navigate(`/watch/${a.id}`)}
+        />
+      )}
 
       <SectionRow
         title={`Popular in ${seasonLabel}`}

@@ -1834,6 +1834,64 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { counts: parseCounts(rawArr) });
       }
     }
+    const viewMatch = pathname.match(/^\/api\/view\/(\d+)$/);
+    if (viewMatch && req.method === "POST") {
+      if (!CLOUD_ENABLED) return sendJson(res, 200, { ok: false });
+      if (!(await checkRateLimit("view", req, 30, 60_000))) {
+        return sendJson(res, 429, { error: "Rate limit exceeded" });
+      }
+      const vId = viewMatch[1];
+      const dayKey = new Date().toISOString().slice(0, 10);
+      const zKey = `ani3lix:views:${dayKey}`;
+      const raw = await readRequestBodyWithLimit(req, 4096).catch(() => "");
+      if (raw) {
+        try {
+          const card = JSON.parse(raw);
+          if (card && Number(card.id) === Number(vId)) {
+            await redisCmd([
+              "SET",
+              `ani3lix:card:${vId}`,
+              JSON.stringify({
+                id: Number(vId),
+                title: card.title,
+                coverImage: card.coverImage,
+                format: card.format,
+                episodes: card.episodes,
+                averageScore: card.averageScore,
+              }),
+              "EX",
+              7 * 86400,
+            ]);
+          }
+        } catch {}
+      }
+      await redisCmd(["ZINCRBY", zKey, 1, vId]);
+      await redisCmd(["EXPIRE", zKey, 48 * 3600]);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (pathname === "/api/trending/live") {
+      if (!CLOUD_ENABLED) return sendJson(res, 200, { items: [] });
+      const cached = getCached("trending:live");
+      if (cached) return sendJson(res, 200, cached);
+      const dayKey = new Date().toISOString().slice(0, 10);
+      const zKey = `ani3lix:views:${dayKey}`;
+      const pairs = await redisCmd(["ZREVRANGE", zKey, 0, 11, "WITHSCORES"]);
+      const items = [];
+      if (Array.isArray(pairs)) {
+        for (let i = 0; i < pairs.length; i += 2) {
+          const id = pairs[i];
+          const views = Number(pairs[i + 1]) || 0;
+          const rawCard = await redisCmd(["GET", `ani3lix:card:${id}`]);
+          if (!rawCard) continue;
+          try {
+            items.push({ ...JSON.parse(rawCard), _viewsToday: views });
+          } catch {}
+        }
+      }
+      const payload = { items };
+      setCached("trending:live", payload, 60_000);
+      return sendJson(res, 200, payload);
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

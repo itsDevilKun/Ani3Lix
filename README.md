@@ -30,7 +30,7 @@
 
 - **Liquid Glass UI & 6 Live Themes**: Frosted-glass surfaces with ambient backdrop refraction and 6 switchable themes (*Crimson Rose* default, *Violet Night*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*).
 - **Custom Frosted-Glass Video Player**:
-  - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
+  - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, **Fit / Fill / Stretch** aspect ratio toggle, **Cinema Glow** ambient lighting, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
   - Mobile double-tap seek (`±10s`), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.
   - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback + **Auto-Next 5s Countdown** overlay.
   - Automatic **Dub** English audio track selection on dual-audio HLS streams + in-player audio track switcher.
@@ -44,7 +44,7 @@
   - Decrypts **FlixCloud** playlists and unwraps `HD-2` PNG/WebP image-wrapped segments.
   - Converts `.srt`, `.ass`, and `.ssa` subtitles to WebVTT on the fly and renders them via a reliable HTML overlay.
 - **Discovery, Schedule, Cast & Discussion**:
-  - **Home**: Hero spotlight carousel, **New Episode Aired** alerts banner, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*).
+  - **Home**: Hero spotlight carousel, **New Episode Aired** alerts banner, Continue Watching (with progress bars & `New: Ep X` airing badges), **Hot on Ani3Lix Today** (live community views), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*). Quick-bookmark (`+`/`✓`) directly on every card!
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
   - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times, live countdowns, and a **My Watchlist Only** filter.
   - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** badges + **Skip Fillers** toggle, manual watched toggle & *"Mark 1-X watched"*, **Timestamped Share (`?t=`)**, **Live Episode Vibes/Reactions** (`🔥/❤️/😭/🤯`), live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Global Episode Discussion** (Ani3Lix Cloud Comments, Giscus, Disqus, or local notes).
@@ -71,7 +71,7 @@ Unified Server (server/proxy.js)
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
  ├── /api/engine/*      → Embedded Anivexa-API 2.3 stream engine (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
- ├── /api/auth/* & /api/cloud/sync & /api/comments/* & /api/reactions/* → Cloud accounts, sync, comments & reactions (Upstash Redis)
+ ├── /api/auth/* & /api/cloud/sync & /api/comments/* & /api/reactions/* & /api/trending/live → Cloud accounts, sync, comments, reactions & live views (Upstash Redis)
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
  ├── /api/ping & /api/stats → Active user heartbeat & 3-hour Telegram channel broadcast
  └── /api/config        → Public runtime config (ads, support URL, AniList ID, comments)

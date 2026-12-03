@@ -30,9 +30,9 @@
 
 - **Liquid Glass UI, 12 Live Themes & Customizer**: Frosted-glass surfaces with adjustable **Glass Blur** (*Minimal / Balanced / Ultra*), toggleable **Ambient Orbs**, 12 preset themes (*Crimson Rose* default, *Violet Night*, *Ocean Cyan*, *Emerald Jade*, *Sunset Gold*, *Sakura Pink*, *Neon Cyber*, *Midnight Cobalt*, *Blood Moon*, *Royal Amethyst*, *Arctic Frost*, *Copper Ember*), plus a **Custom Accent Color Picker**.
 - **Custom Frosted-Glass Video Player**:
-  - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **Theater Mode**, **Lights Off** focus mode, **Fit / Fill / Stretch** aspect ratio toggle, **Cinema Glow** ambient lighting, seek-bar hover timestamp preview, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
-  - Mobile double-tap seek (`±10s`), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.
-  - **AniSkip** intro/outro detection + **Auto-Skip** toggle + `+85s Skip OP` quick fallback + **Auto-Next 5s Countdown** overlay.
+  - Dynamically code-split `hls.js` playback with quality switching, speed (`0.75x`–`2x`), PiP, **In-App Floating Mini Player** (keeps playing while browsing other pages), **Theater Mode**, **Lights Off** focus mode, **Fit / Fill / Stretch** aspect ratio toggle, **Cinema Glow** ambient lighting, seek-bar hover timestamp preview, desktop volume slider, and `?` **Keyboard Shortcuts Cheat Sheet**.
+  - Mobile double-tap seek (`±10s`), **touch swipe gestures** (left-side brightness, right-side volume, horizontal scrub-seek), **long-press `2× Speed` hold gesture**, fullscreen landscape lock, customizable subtitles (`S / M / L`, **Box/Outline**, **Low/Raised**), and 1-tap **"Switch Server / Provider"** error recovery.
+  - **AniSkip** intro/outro detection + **Auto-Skip** toggle with **Undo toast** + `+85s Skip OP` quick fallback + **Auto-Next 5s Countdown** overlay.
   - Automatic **Dub** English audio track selection on dual-audio HLS streams + in-player audio track switcher.
   - Automatic server & embed fallback if a source fails.
 - **Multi-Provider Aggregation (13 Providers)**:

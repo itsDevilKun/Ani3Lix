@@ -21,6 +21,9 @@ import {
   HelpCircle,
   RefreshCw,
   X,
+  Sun,
+  Minimize2,
+  Undo2,
 } from "lucide-react";
 import { buildProxyStreamUrl } from "../lib/api";
 import { getPlayerPrefs, setPlayerPrefs } from "../lib/storage";
@@ -92,6 +95,7 @@ export default function VideoPlayer({
   onProgress,
   onSourceError,
   onRetryNext,
+  onMinimize,
   loading,
   error,
 }) {
@@ -102,6 +106,9 @@ export default function VideoPlayer({
   const lastTapRef = useRef({ time: 0, side: null });
   const holdTimerRef = useRef(null);
   const holdingSpeedRef = useRef(false);
+  const touchGestureRef = useRef(null);
+  const didSwipeRef = useRef(false);
+  const skipBannerTimerRef = useRef(null);
   const onSourceErrorRef = useRef(onSourceError);
   onSourceErrorRef.current = onSourceError;
   const navRef = useRef({ hasPrev, hasNext, onPrev, onNext });
@@ -137,6 +144,9 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [seekToast, setSeekToast] = useState(null);
+  const [brightness, setBrightness] = useState(1);
+  const [gestureHud, setGestureHud] = useState(null);
+  const [skippedBanner, setSkippedBanner] = useState(null);
   const [usedOpSkip, setUsedOpSkip] = useState(false);
   const [nextCountdown, setNextCountdown] = useState(null);
   const autoSkippedRef = useRef({ intro: false, outro: false });
@@ -507,6 +517,10 @@ export default function VideoPlayer({
   }
 
   function handleStageClick(e) {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
     if (holdingSpeedRef.current) {
       holdingSpeedRef.current = false;
       return;
@@ -533,6 +547,95 @@ export default function VideoPlayer({
       if (next) scheduleHide(playing);
       return next;
     });
+  }
+
+  function triggerAutoSkipBanner(type, restoreTo) {
+    clearTimeout(skipBannerTimerRef.current);
+    setSkippedBanner({ type, restoreTo });
+    skipBannerTimerRef.current = setTimeout(() => setSkippedBanner(null), 4500);
+  }
+
+  function handleTouchStart(e) {
+    if (useEmbed || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (t.clientX - rect.left) / rect.width;
+    const side = relX < 0.35 ? "left" : relX > 0.65 ? "right" : "center";
+    didSwipeRef.current = false;
+    touchGestureRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      rectWidth: rect.width,
+      rectHeight: rect.height,
+      side,
+      mode: null,
+      startBrightness: brightness,
+      startVolume: videoRef.current?.volume ?? volume,
+      startTime: videoRef.current?.currentTime ?? currentTime,
+      targetTime: null,
+    };
+  }
+
+  function handleTouchMove(e) {
+    const g = touchGestureRef.current;
+    if (!g || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - g.startX;
+    const dy = t.clientY - g.startY;
+    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+      clearTimeout(holdTimerRef.current);
+    }
+
+    if (!g.mode) {
+      if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        g.mode = "seek";
+      } else if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 1.2 && g.side !== "center") {
+        g.mode = g.side === "left" ? "brightness" : "volume";
+      } else {
+        return;
+      }
+    }
+
+    didSwipeRef.current = true;
+    if (g.mode === "brightness") {
+      const delta = -dy / Math.max(160, g.rectHeight * 0.7);
+      const next = Math.max(0.3, Math.min(1.4, Number((g.startBrightness + delta).toFixed(2))));
+      setBrightness(next);
+      setGestureHud({ icon: "brightness", label: `Brightness ${Math.round(next * 100)}%` });
+    } else if (g.mode === "volume") {
+      const delta = -dy / Math.max(160, g.rectHeight * 0.7);
+      const next = Math.max(0, Math.min(1, Number((g.startVolume + delta).toFixed(2))));
+      if (videoRef.current) {
+        videoRef.current.volume = next;
+        videoRef.current.muted = next === 0;
+      }
+      setVolume(next);
+      setMuted(next === 0);
+      setPlayerPrefs({ volume: next });
+      setGestureHud({ icon: "volume", label: `Volume ${Math.round(next * 100)}%` });
+    } else if (g.mode === "seek") {
+      const dur = videoRef.current?.duration || duration || 0;
+      const deltaSec = Math.round((dx / Math.max(200, g.rectWidth)) * 90);
+      const target = Math.max(0, Math.min(dur, g.startTime + deltaSec));
+      g.targetTime = target;
+      const actualDelta = Math.round(target - g.startTime);
+      setGestureHud({
+        icon: "seek",
+        label: `${formatTime(target)} (${actualDelta >= 0 ? "+" : ""}${actualDelta}s)`,
+      });
+    }
+  }
+
+  function handleTouchEnd() {
+    const g = touchGestureRef.current;
+    touchGestureRef.current = null;
+    if (g?.mode === "seek" && g.targetTime !== null && videoRef.current) {
+      videoRef.current.currentTime = g.targetTime;
+      setCurrentTime(g.targetTime);
+    }
+    if (g?.mode) {
+      setTimeout(() => setGestureHud(null), 500);
+    }
   }
 
   function handleQualityChange(levelIndex) {
@@ -655,6 +758,7 @@ export default function VideoPlayer({
                   ) {
                     autoSkippedRef.current.intro = true;
                     e.currentTarget.currentTime = intro.end;
+                    triggerAutoSkipBanner("intro", intro.start);
                   } else if (
                     outro &&
                     Number.isFinite(outro.start) &&
@@ -665,6 +769,7 @@ export default function VideoPlayer({
                   ) {
                     autoSkippedRef.current.outro = true;
                     e.currentTarget.currentTime = outro.end;
+                    triggerAutoSkipBanner("outro", outro.start);
                   }
                 }
                 onProgress?.(t, d);
@@ -673,6 +778,7 @@ export default function VideoPlayer({
                 setPlaying(false);
                 if (autoNext && hasNext) setNextCountdown(5);
               }}
+              style={{ filter: brightness !== 1 ? `brightness(${brightness})` : undefined }}
               className={`h-full w-full bg-black ${fitClass}`}
             />
 
@@ -723,14 +829,18 @@ export default function VideoPlayer({
               );
             })()}
 
-            {/* Tap / Double-Tap / Hold-2x Gesture Layer */}
+            {/* Tap / Double-Tap / Swipe / Hold-2x Gesture Layer */}
             <div
               onClick={handleStageClick}
               onPointerDown={startSpeedHold}
               onPointerUp={endSpeedHold}
               onPointerLeave={endSpeedHold}
               onPointerCancel={endSpeedHold}
-              className="absolute inset-0 z-10 touch-manipulation"
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              onTouchCancel={handleTouchEnd}
+              className="absolute inset-0 z-10 touch-none"
             />
 
             {/* Hold-2x Speed Pill */}
@@ -756,6 +866,40 @@ export default function VideoPlayer({
                 <div className="rounded-full glass-panel px-4 py-1.5 text-sm font-bold text-white">
                   {seekToast}
                 </div>
+              </div>
+            )}
+
+            {/* Mobile Swipe Gesture HUD (Brightness / Volume / Scrub) */}
+            {gestureHud && (
+              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+                <div className="flex items-center gap-2 rounded-full glass-panel px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xl">
+                  {gestureHud.icon === "brightness" && <Sun className="h-4 w-4 text-amber-300" />}
+                  {gestureHud.icon === "volume" && <Volume2 className="h-4 w-4 text-violet-300" />}
+                  {gestureHud.icon === "seek" && <FastForward className="h-4 w-4 text-violet-300" />}
+                  <span>{gestureHud.label}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Skip Intro/Outro Undo Toast */}
+            {skippedBanner && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full glass-panel px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white shadow-lg"
+              >
+                <span>Auto-skipped {skippedBanner.type === "intro" ? "Intro" : "Outro"}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (videoRef.current) {
+                      videoRef.current.currentTime = skippedBanner.restoreTo;
+                    }
+                    setSkippedBanner(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full glass-pill-active px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  <Undo2 className="h-3 w-3" /> Undo
+                </button>
               </div>
             )}
 
@@ -1257,6 +1401,16 @@ export default function VideoPlayer({
                         }`}
                       >
                         <RectangleHorizontal className="h-4 w-4" />
+                      </button>
+                    )}
+                    {onMinimize && proxiedUrl && !useEmbed && (
+                      <button
+                        type="button"
+                        onClick={() => onMinimize(videoRef.current?.currentTime || currentTime)}
+                        title="Mini Player"
+                        className="rounded-lg p-1 hover:bg-white/10"
+                      >
+                        <Minimize2 className="h-4 w-4" />
                       </button>
                     )}
                     <button

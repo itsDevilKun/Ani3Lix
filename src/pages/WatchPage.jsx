@@ -91,7 +91,7 @@ function extractProvidersMap(epResponse) {
   return result;
 }
 
-export default function WatchPage({ animeId, queryParams, navigate }) {
+export default function WatchPage({ animeId, queryParams, navigate, onMinimize, onCloseMiniPlayer }) {
   const siteConfig = useSiteConfig();
   const [anime, setAnime] = useState(null);
   const [mappings, setMappings] = useState(null);
@@ -128,6 +128,10 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
   const [listStatus, setListStatus] = useState(() => getWatchlistStatus(animeId) || "watching");
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
+
+  useEffect(() => {
+    onCloseMiniPlayer?.();
+  }, [animeId]);
   const [showTrailer, setShowTrailer] = useState(false);
   const [shareMsg, setShareMsg] = useState("");
   const [reactions, setReactions] = useState({ fire: 0, love: 0, feels: 0, peak: 0 });
@@ -543,6 +547,20 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             onProgress={handleProgress}
             onSourceError={handleSourceError}
             onRetryNext={handleRetryNextServer}
+            onMinimize={
+              onMinimize && activeSource && selectedEp
+                ? (curTime) => {
+                    onMinimize({
+                      animeId,
+                      animeTitle: displayTitle || `Anime #${animeId}`,
+                      episodeNumber: selectedEp.number,
+                      source: activeSource,
+                      currentTime: curTime || 0,
+                    });
+                    navigate("/");
+                  }
+                : null
+            }
             loading={watchLoading || (epLoading && !selectedEp)}
             error={watchError}
           />

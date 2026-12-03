@@ -15,6 +15,7 @@ const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const MiniPlayer = lazy(() => import("./components/MiniPlayer"));
 
 function parseLocation() {
   const path = window.location.pathname || "/";
@@ -37,6 +38,7 @@ export default function App() {
   const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
   const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
   const [showBackTop, setShowBackTop] = useState(false);
+  const [miniPlayer, setMiniPlayer] = useState(null);
 
   useEffect(() => {
     const onScroll = () => setShowBackTop(window.scrollY > 600);
@@ -200,6 +202,8 @@ export default function App() {
               animeId={watchMatch[1]}
               queryParams={loc.search}
               navigate={navigate}
+              onMinimize={setMiniPlayer}
+              onCloseMiniPlayer={() => setMiniPlayer(null)}
             />
           ) : loc.path === "/browse" ? (
             <BrowsePage queryParams={loc.search} navigate={navigate} />
@@ -235,7 +239,7 @@ export default function App() {
           </a>
         )}
       </footer>
-      {showBackTop && (
+      {showBackTop && !miniPlayer && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
@@ -245,6 +249,19 @@ export default function App() {
         >
           <ArrowUp className="h-4 w-4" />
         </button>
+      )}
+      {miniPlayer && !watchMatch && (
+        <Suspense fallback={null}>
+          <MiniPlayer
+            miniPlayer={miniPlayer}
+            onClose={() => setMiniPlayer(null)}
+            onExpand={(curTime) => {
+              const target = `/watch/${miniPlayer.animeId}?ep=${miniPlayer.episodeNumber}&t=${Math.floor(curTime || 0)}`;
+              setMiniPlayer(null);
+              navigate(target);
+            }}
+          />
+        </Suspense>
       )}
     </div>
     </SiteConfigContext.Provider>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Clock, AlertTriangle, Play } from "lucide-react";
+import { Calendar, Clock, AlertTriangle, Play, Bookmark } from "lucide-react";
 import { fetchSchedule, pickTitle } from "../lib/api";
+import { getWatchlist } from "../lib/storage";
 
 function formatDayKey(tsSec) {
   const d = new Date(tsSec * 1000);
@@ -38,6 +39,11 @@ export default function SchedulePage({ navigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedDay, setSelectedDay] = useState("");
+  const [onlyWatchlist, setOnlyWatchlist] = useState(false);
+  const watchlistIds = useMemo(
+    () => new Set(getWatchlist().map((w) => Number(w.id))),
+    []
+  );
 
   useEffect(() => {
     fetchSchedule()
@@ -57,16 +63,17 @@ export default function SchedulePage({ navigate }) {
   const days = useMemo(() => {
     const map = new Map();
     for (const s of items) {
+      if (onlyWatchlist && !watchlistIds.has(Number(s.media?.id))) continue;
       const key = formatDayKey(s.airingAt);
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(s);
     }
     return [...map.entries()];
-  }, [items]);
+  }, [items, onlyWatchlist, watchlistIds]);
 
   const activeItems = useMemo(() => {
     const found = days.find(([k]) => k === selectedDay);
-    return found ? found[1] : [];
+    return found ? found[1] : days[0]?.[1] || [];
   }, [days, selectedDay]);
 
   if (loading) {
@@ -94,11 +101,23 @@ export default function SchedulePage({ navigate }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-lg sm:text-2xl font-extrabold text-white">
           <Calendar className="h-5 w-5 text-violet-400" />
           Airing Schedule
         </h1>
+        {watchlistIds.size > 0 && (
+          <button
+            type="button"
+            onClick={() => setOnlyWatchlist((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              onlyWatchlist ? "glass-pill-active text-white" : "glass-pill text-zinc-300 hover:text-white"
+            }`}
+          >
+            <Bookmark className="h-3.5 w-3.5" />
+            My Watchlist Only
+          </button>
+        )}
       </div>
 
       {/* Day Pills */}

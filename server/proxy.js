@@ -1799,6 +1799,41 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 201, { comment });
       }
     }
+    const reactMatch = pathname.match(/^\/api\/reactions\/(\d+)\/(\d+(?:\.\d+)?)$/);
+    if (reactMatch) {
+      const [, rAnimeId, rEp] = reactMatch;
+      const reactKey = `ani3lix:react:${rAnimeId}:${rEp}`;
+      const parseCounts = (arr) => {
+        const counts = { fire: 0, love: 0, feels: 0, peak: 0 };
+        if (Array.isArray(arr)) {
+          for (let i = 0; i < arr.length; i += 2) {
+            if (arr[i] in counts) counts[arr[i]] = Number(arr[i + 1]) || 0;
+          }
+        }
+        return counts;
+      };
+      if (req.method === "GET") {
+        if (!CLOUD_ENABLED) return sendJson(res, 200, { counts: { fire: 0, love: 0, feels: 0, peak: 0 } });
+        const rawArr = await redisCmd(["HGETALL", reactKey]);
+        return sendJson(res, 200, { counts: parseCounts(rawArr) });
+      }
+      if (req.method === "POST") {
+        if (!CLOUD_ENABLED) return sendJson(res, 503, { error: "Cloud reactions require Upstash Redis" });
+        if (!(await checkRateLimit("reactions", req, 40, 60_000))) {
+          return sendJson(res, 429, { error: "Slow down a bit!" });
+        }
+        const raw = await readRequestBodyWithLimit(req, 1024);
+        let body;
+        try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: "Invalid JSON" }); }
+        const type = String(body?.type || "");
+        if (!["fire", "love", "feels", "peak"].includes(type)) {
+          return sendJson(res, 400, { error: "Invalid reaction type" });
+        }
+        await redisCmd(["HINCRBY", reactKey, type, 1]);
+        const rawArr = await redisCmd(["HGETALL", reactKey]);
+        return sendJson(res, 200, { counts: parseCounts(rawArr) });
+      }
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

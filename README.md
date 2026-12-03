@@ -46,8 +46,8 @@
 - **Discovery, Schedule, Cast & Discussion**:
   - **Home**: Hero spotlight carousel, **New Episode Aired** alerts banner, Continue Watching (with `New: Ep X` airing badges), Latest Airing, Trending, Seasonal, Anime Movies, Popular, and tabbed **Rankings** (*Top Airing*, *Upcoming*, *Top Rated*).
   - **Catalog (`/browse`)**: Search + Genre, Format, Status, **Season**, **Year (1990–2026)**, **Country (JP/CN/KR)**, Sort filters, and **Surprise Me** random picker.
-  - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times and live countdowns.
-  - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** episode badges, manual watched toggle & *"Mark 1-X watched"*, 1-tap **Share** button, live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Global Episode Discussion** (Upstash Redis Cloud Comments, Giscus, Disqus, or local notes).
+  - **Airing Schedule (`/schedule`)**: 7-day release calendar with airing times, live countdowns, and a **My Watchlist Only** filter.
+  - **Watch Page**: **AniZip** episode titles & thumbnails, **Filler** badges + **Skip Fillers** toggle, manual watched toggle & *"Mark 1-X watched"*, **Timestamped Share (`?t=`)**, **Live Episode Vibes/Reactions** (`🔥/❤️/😭/🤯`), live next-episode airing countdown, **Watch Trailer** YouTube modal, **Characters & Voice Actors**, **Seasons & Related**, Recommendations, and **Global Episode Discussion** (Ani3Lix Cloud Comments, Giscus, Disqus, or local notes).
   - **Profile, Watchlist & History (`/profile`)**: View watch stats (Watchlist, History, Episodes Watched, Est. Watch Time), auto-detect **Telegram Mini App** user name/avatar & deep links (`startapp=watch_<id>_<ep>`), sign in to **Ani3Lix Cloud Accounts** (cross-device sync via Upstash Redis), filter Watchlist by status (**Watching**, **Plan to Watch**, **Completed**, **On Hold**), connect & sync your **AniList** account, and Export/Import JSON backups.
   - **Settings (`/settings`)**: Centralized controls for the 6 live themes, default audio (`Sub`/`Dub`), Auto-Next, Auto-Skip OP/ED, subtitle size (`S`/`M`/`L`), episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
@@ -71,7 +71,7 @@ Unified Server (server/proxy.js)
  ├── /api/aniskip/*     → Cached AniSkip v2 intro/outro timestamps
  ├── /api/engine/*      → Embedded Anivexa-API 2.3 stream engine (backend/index.js)
  ├── /api/proxy/*       → HLS/MP4/SRT/ASS→VTT proxy & FlixCloud decryptor
- ├── /api/auth/* & /api/cloud/sync & /api/comments/* → Free cloud accounts, cross-device sync & global comments (Upstash Redis)
+ ├── /api/auth/* & /api/cloud/sync & /api/comments/* & /api/reactions/* → Cloud accounts, sync, comments & reactions (Upstash Redis)
  ├── /api/updates       → Live GitHub commit feed for What's New notifications
  ├── /api/ping & /api/stats → Active user heartbeat & 3-hour Telegram channel broadcast
  └── /api/config        → Public runtime config (ads, support URL, AniList ID, comments)

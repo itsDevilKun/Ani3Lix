@@ -121,15 +121,23 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   const [epMeta, setEpMeta] = useState({});
   const [watchedEps, setWatchedEps] = useState(() => getWatchedEpisodes(animeId));
   const [epFilter, setEpFilter] = useState("");
+  const [hideFillers, setHideFillers] = useState(false);
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
   const [listStatus, setListStatus] = useState(() => getWatchlistStatus(animeId) || "watching");
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
   const [showTrailer, setShowTrailer] = useState(false);
   const [shareMsg, setShareMsg] = useState("");
+  const [reactions, setReactions] = useState({ fire: 0, love: 0, feels: 0, peak: 0 });
+  const [reactedSet, setReactedSet] = useState({});
 
   const lastSavedRef = useRef(0);
+  const latestSecRef = useRef(0);
   const syncedEpRef = useRef(null);
+  const urlTimestamp = useMemo(() => {
+    const t = Number(queryParams.get("t"));
+    return Number.isFinite(t) && t > 0 ? Math.floor(t) : 0;
+  }, [queryParams]);
 
   const savedHistory = useMemo(
     () => getHistory().find((h) => Number(h.id) === Number(animeId)),
@@ -341,15 +349,44 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     }
   }, [watchLoading, watchData, hasNext, epIndex, selectedProvider, animeId, audio]);
 
+  // Fetch live episode reactions when cloudEnabled
+  useEffect(() => {
+    const epNum = selectedEp?.number;
+    if (!epNum || !siteConfig.cloudEnabled) {
+      setReactions({ fire: 0, love: 0, feels: 0, peak: 0 });
+      setReactedSet({});
+      return;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(`ani3lix_react_${animeId}_${epNum}`) || "{}");
+      setReactedSet(saved && typeof saved === "object" ? saved : {});
+    } catch {
+      setReactedSet({});
+    }
+    let cancelled = false;
+    fetch(`/api/reactions/${animeId}/${epNum}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.counts) setReactions(d.counts);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [animeId, selectedEp?.number, siteConfig.cloudEnabled]);
+
+  const hasFillers = useMemo(() => currentEpisodes.some((e) => Boolean(e.filler)), [currentEpisodes]);
+
   const filteredEpisodes = useMemo(() => {
-    if (!epFilter.trim()) return currentEpisodes;
+    let list = hideFillers ? currentEpisodes.filter((e) => !e.filler) : currentEpisodes;
+    if (!epFilter.trim()) return list;
     const q = epFilter.trim().toLowerCase();
-    return currentEpisodes.filter(
+    return list.filter(
       (e) =>
         String(e.number).includes(q) ||
         (e.title && e.title.toLowerCase().includes(q))
     );
-  }, [currentEpisodes, epFilter]);
+  }, [currentEpisodes, epFilter, hideFillers]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
   const pagedEpisodes = filteredEpisodes.slice(
@@ -358,6 +395,7 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
   );
 
   function handleProgress(time, duration) {
+    if (Number.isFinite(time)) latestSecRef.current = Math.floor(time);
     if (!anime || !selectedEp) return;
     const now = Date.now();
     if (now - lastSavedRef.current < 4000) return;
@@ -405,10 +443,29 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
     }
   }
 
+  async function handleReact(type) {
+    const epNum = selectedEp?.number;
+    if (!epNum || !siteConfig.cloudEnabled || reactedSet[type]) return;
+    const nextReacted = { ...reactedSet, [type]: true };
+    setReactedSet(nextReacted);
+    setReactions((prev) => ({ ...prev, [type]: (prev[type] || 0) + 1 }));
+    try {
+      localStorage.setItem(`ani3lix_react_${animeId}_${epNum}`, JSON.stringify(nextReacted));
+      const res = await fetch(`/api/reactions/${animeId}/${epNum}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.counts) setReactions(data.counts);
+    } catch {}
+  }
+
   async function handleShareEpisode() {
     const titleText = anime ? pickTitle(anime.title) : `Anime #${animeId}`;
     const epNum = selectedEp?.number || 1;
-    const url = `${window.location.origin}/watch/${animeId}?ep=${epNum}&audio=${audio}`;
+    const tQuery = latestSecRef.current > 10 ? `&t=${latestSecRef.current}` : "";
+    const url = `${window.location.origin}/watch/${animeId}?ep=${epNum}&audio=${audio}${tQuery}`;
     const shareTitle = `${titleText} — Episode ${epNum} on Ani3Lix`;
     try {
       if (navigator.share) {
@@ -450,7 +507,9 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             theaterMode={theaterMode}
             onToggleTheater={() => setTheaterMode((v) => !v)}
             initialTime={
-              savedHistory && Number(savedHistory.episodeNumber) === Number(selectedEp?.number)
+              urlTimestamp > 0
+                ? urlTimestamp
+                : savedHistory && Number(savedHistory.episodeNumber) === Number(selectedEp?.number)
                 ? savedHistory.progressSeconds || 0
                 : 0
             }
@@ -460,6 +519,41 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
             loading={watchLoading || (epLoading && !selectedEp)}
             error={watchError}
           />
+
+          {/* Live Episode Reactions */}
+          {siteConfig.cloudEnabled && selectedEp && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl glass-panel px-4 py-2.5">
+              <span className="text-xs font-semibold text-zinc-400">
+                Episode {selectedEp.number} Vibes
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "fire", emoji: "🔥", label: "Fire" },
+                  { id: "love", emoji: "❤️", label: "Love" },
+                  { id: "feels", emoji: "😭", label: "Feels" },
+                  { id: "peak", emoji: "🤯", label: "Peak" },
+                ].map((r) => {
+                  const active = Boolean(reactedSet[r.id]);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleReact(r.id)}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                        active
+                          ? "glass-pill-active text-white"
+                          : "glass-pill text-zinc-200 hover:text-white active:scale-95"
+                      }`}
+                    >
+                      <span>{r.emoji}</span>
+                      <span className="hidden sm:inline">{r.label}</span>
+                      <span className="text-[11px] opacity-80">{reactions[r.id] || 0}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Compact Title, Audio, Provider & Server Bar */}
           <div className="space-y-3 rounded-2xl glass-panel p-3.5 sm:p-5">
@@ -626,6 +720,23 @@ export default function WatchPage({ animeId, queryParams, navigate }) {
                 >
                   <CheckCheck className="h-3 w-3 text-emerald-400" />
                   1-{selectedEp.number}
+                </button>
+              )}
+              {hasFillers && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHideFillers((v) => !v);
+                    setEpPage(0);
+                  }}
+                  title="Hide filler episodes"
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                    hideFillers
+                      ? "glass-pill-active text-white"
+                      : "glass-pill text-amber-300 hover:text-white"
+                  }`}
+                >
+                  {hideFillers ? "Show All" : "Skip Fillers"}
                 </button>
               )}
             </div>

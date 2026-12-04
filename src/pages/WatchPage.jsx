@@ -18,6 +18,8 @@ import {
   Share2,
   CheckCheck,
   Lightbulb,
+  ListPlus,
+  Plus,
 } from "lucide-react";
 import {
   PROVIDER_META,
@@ -49,6 +51,9 @@ import {
   toggleEpisodeWatched,
   toggleWatchlist,
   getLocalProfile,
+  getPlaylists,
+  createPlaylist,
+  toggleAnimeInPlaylist,
 } from "../lib/storage";
 import { getCloudAuth } from "../lib/cloudSync";
 import { useSiteConfig } from "../lib/config";
@@ -130,6 +135,9 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
   const [epPage, setEpPage] = useState(0);
   const [bookmarked, setBookmarked] = useState(() => isInWatchlist(animeId));
   const [listStatus, setListStatus] = useState(() => getWatchlistStatus(animeId) || "watching");
+  const [playlists, setPlaylists] = useState(() => getPlaylists());
+  const [showPlaylistMenu, setShowPlaylistMenu] = useState(false);
+  const [newPlName, setNewPlName] = useState("");
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
 
   useEffect(() => {
@@ -467,7 +475,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
             title: pickTitle(anime.title),
             coverImage: anime.coverImage?.large || "",
             episodeNumber: selectedEp.number,
-            author: getLocalProfile()?.name || "Viewer",
+            author: getLocalProfile()?.displayName || getLocalProfile()?.name || "Viewer",
           }),
         }).catch(() => {});
       }
@@ -1198,6 +1206,82 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                       ))}
                     </select>
                   )}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaylists(getPlaylists());
+                        setShowPlaylistMenu((v) => !v);
+                      }}
+                      title="Save to Playlist"
+                      className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+                    >
+                      <ListPlus className="h-4 w-4 text-violet-300" />
+                      <span className="hidden sm:inline">Playlist</span>
+                    </button>
+                    {showPlaylistMenu && (
+                      <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl glass-menu p-3 shadow-2xl z-40 space-y-2.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                          Save to Playlist
+                        </p>
+                        <div className="max-h-40 overflow-y-auto space-y-1">
+                          {playlists.length === 0 ? (
+                            <p className="text-xs text-zinc-500">No playlists yet.</p>
+                          ) : (
+                            playlists.map((pl) => {
+                              const added = (pl.items || []).some((i) => Number(i.id) === Number(anime.id));
+                              return (
+                                <button
+                                  key={pl.id}
+                                  type="button"
+                                  onClick={() => setPlaylists(toggleAnimeInPlaylist(pl.id, anime))}
+                                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                                    added
+                                      ? "glass-pill-active text-white"
+                                      : "bg-white/5 text-zinc-200 hover:bg-white/10"
+                                  }`}
+                                >
+                                  <span className="truncate">{pl.name}</span>
+                                  {added && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!newPlName.trim()) return;
+                            const updated = createPlaylist(newPlName);
+                            const created = updated[0];
+                            if (created) {
+                              setPlaylists(toggleAnimeInPlaylist(created.id, anime));
+                            } else {
+                              setPlaylists(updated);
+                            }
+                            setNewPlName("");
+                          }}
+                          className="flex items-center gap-1.5 border-t border-white/10 pt-2"
+                        >
+                          <input
+                            type="text"
+                            value={newPlName}
+                            onChange={(e) => setNewPlName(e.target.value)}
+                            maxLength={40}
+                            placeholder="New playlist..."
+                            className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/50 px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="Create playlist"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg glass-pill-active text-white"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 

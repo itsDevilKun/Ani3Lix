@@ -51,7 +51,7 @@ export default function ReviewsSection({ animeId, cloudEnabled }) {
           rating,
           text: trimmed,
           spoiler,
-          author: profile?.name || "Viewer",
+          author: profile?.displayName || profile?.name || "Viewer",
         }),
       });
       const data = await res.json().catch(() => ({}));

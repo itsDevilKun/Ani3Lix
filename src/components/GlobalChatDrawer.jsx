@@ -92,7 +92,7 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
 
       const payload = {
         text: trimmed,
-        author: profile?.name || "Viewer",
+        author: profile?.displayName || profile?.name || "Viewer",
       };
       if (attachCurrent && latestWatched?.id) {
         payload.animeTag = {

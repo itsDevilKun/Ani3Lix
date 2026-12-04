@@ -15,6 +15,8 @@ import {
   Upload,
   Trash2,
   Cloud,
+  ListPlus,
+  Plus,
 } from "lucide-react";
 import {
   WATCHLIST_STATUSES,
@@ -28,6 +30,10 @@ import {
   setLocalProfile,
   exportBackupData,
   importBackupData,
+  getPlaylists,
+  createPlaylist,
+  deletePlaylist,
+  toggleAnimeInPlaylist,
 } from "../lib/storage";
 import { getTelegramUser } from "../lib/telegram";
 import {
@@ -64,6 +70,8 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [watchlist, setWatchlist] = useState(() => getWatchlist());
   const [history, setHistory] = useState(() => getHistory());
+  const [playlists, setPlaylists] = useState(() => getPlaylists());
+  const [newPlaylistName, setNewPlaylistName] = useState("");
 
   const [showTokenBox, setShowTokenBox] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
@@ -557,6 +565,18 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
             <Clock className="h-4 w-4" />
             History ({history.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab("playlists")}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+              tab === "playlists"
+                ? "glass-pill-active text-white"
+                : "glass-pill text-zinc-300 hover:text-white"
+            }`}
+          >
+            <ListPlus className="h-4 w-4" />
+            Playlists ({playlists.length})
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -676,6 +696,93 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
             )}
           </div>
         )
+      ) : tab === "playlists" ? (
+        <div className="space-y-5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newPlaylistName.trim()) return;
+              setPlaylists(createPlaylist(newPlaylistName));
+              setNewPlaylistName("");
+              notify("Playlist created");
+            }}
+            className="flex items-center gap-2 max-w-md"
+          >
+            <input
+              type="text"
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              maxLength={40}
+              placeholder="Create a new playlist (e.g. Weekend Binge)..."
+              className="min-w-0 flex-1 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-4 py-2 text-xs font-bold text-white"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create
+            </button>
+          </form>
+
+          {playlists.length === 0 ? (
+            <div className="rounded-2xl glass-panel p-12 text-center text-zinc-400">
+              No playlists yet. Create one above or click &quot;Playlist&quot; on any anime page!
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {playlists.map((pl) => (
+                <div key={pl.id} className="rounded-3xl glass-panel p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-white">{pl.name}</h3>
+                      <p className="text-xs text-zinc-400">
+                        {(pl.items || []).length} anime
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaylists(deletePlaylist(pl.id));
+                        notify("Playlist deleted");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-xs font-medium text-zinc-300 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
+
+                  {(!pl.items || pl.items.length === 0) ? (
+                    <p className="text-xs text-zinc-500">
+                      Empty playlist — add anime from any Watch Page!
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {pl.items.map((item) => (
+                        <div key={item.id} className="relative group">
+                          <AnimeCard
+                            anime={item}
+                            onClick={() => navigate(`/watch/${item.id}`)}
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPlaylists(toggleAnimeInPlaylist(pl.id, item));
+                            }}
+                            title="Remove from playlist"
+                            className="absolute right-2 top-2 z-10 rounded-full bg-black/75 p-1.5 text-zinc-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-600 hover:text-white"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : history.length === 0 ? (
         <div className="rounded-2xl glass-panel p-12 text-center text-zinc-400">
           No watch history yet. Start watching an episode and your progress will be saved here.

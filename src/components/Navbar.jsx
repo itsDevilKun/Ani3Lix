@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, Flame, Compass, Play, X, Calendar, Bell, User, Settings } from "lucide-react";
-import { searchAnime, pickTitle } from "../lib/api";
+import { Search, Flame, Compass, Play, X, Calendar, Bell, User, Settings, Sparkles } from "lucide-react";
+import { searchAnime, fetchSchedule, pickTitle } from "../lib/api";
 import { getAniListAuth } from "../lib/anilistSync";
+import { getHistory, getWatchlist } from "../lib/storage";
 import { getTelegramUser } from "../lib/telegram";
 
 const RECENT_SEARCHES_KEY = "ani3lix_recent_searches_v1";
@@ -31,17 +32,52 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
+  const [openNotif, setOpenNotif] = useState(false);
+  const [alerts, setAlerts] = useState([]);
+  const [alertsSeenAt, setAlertsSeenAt] = useState(() => {
+    try { return Number(localStorage.getItem("ani3lix_alerts_seen_v1") || 0); } catch { return 0; }
+  });
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
   const boxRef = useRef(null);
+  const notifRef = useRef(null);
 
   useEffect(() => {
     function handleOutside(e) {
       if (boxRef.current && !boxRef.current.contains(e.target)) {
         setOpenDropdown(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setOpenNotif(false);
+      }
     }
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  useEffect(() => {
+    const loadAlerts = () => {
+      const watchIds = new Set([
+        ...getWatchlist().map((w) => Number(w.id)),
+        ...getHistory().slice(0, 15).map((h) => Number(h.id)),
+      ]);
+      if (watchIds.size === 0) {
+        setAlerts([]);
+        return;
+      }
+      fetchSchedule()
+        .then((res) => {
+          const nowSec = Math.floor(Date.now() / 1000);
+          const list = (res?.schedules || [])
+            .filter((s) => watchIds.has(Number(s.media?.id)))
+            .filter((s) => s.airingAt >= nowSec - 86400 && s.airingAt <= nowSec + 86400)
+            .slice(0, 8);
+          setAlerts(list);
+        })
+        .catch(() => {});
+    };
+    loadAlerts();
+    window.addEventListener("ani3lix:storage-changed", loadAlerts);
+    return () => window.removeEventListener("ani3lix:storage-changed", loadAlerts);
   }, []);
 
   useEffect(() => {
@@ -269,19 +305,97 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               )}
             </form>
 
-            {/* What's New / Updates Bell */}
-            <button
-              type="button"
-              onClick={onOpenUpdates}
-              aria-label="What's New"
-              title="What's New"
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass-pill text-zinc-200 transition hover:text-white"
-            >
-              <Bell className="h-4 w-4" />
-              {hasUnseenUpdate && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-400 ring-2 ring-obsidian" />
+            {/* Release Alerts & What's New Bell */}
+            <div ref={notifRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenNotif((v) => {
+                    const next = !v;
+                    if (next) {
+                      const now = Date.now();
+                      setAlertsSeenAt(now);
+                      try { localStorage.setItem("ani3lix_alerts_seen_v1", String(now)); } catch {}
+                    }
+                    return next;
+                  });
+                }}
+                aria-label="Notifications"
+                title="Release Alerts & Updates"
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                  openNotif ? "glass-pill-active text-white" : "glass-pill text-zinc-200 hover:text-white"
+                }`}
+              >
+                <Bell className="h-4 w-4" />
+                {(hasUnseenUpdate || alerts.some((a) => a.airingAt * 1000 > alertsSeenAt - 86400000 && alertsSeenAt === 0)) && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-400 ring-2 ring-obsidian" />
+                )}
+              </button>
+
+              {openNotif && (
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 overflow-hidden rounded-2xl glass-menu shadow-2xl z-50">
+                  <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+                    <span className="text-xs font-bold text-white">Notifications</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenNotif(false);
+                        onOpenUpdates?.();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full glass-pill px-2.5 py-0.5 text-[10px] font-semibold text-violet-300 hover:text-white"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      What&apos;s New
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-white/10">
+                    {alerts.length === 0 ? (
+                      <p className="p-4 text-center text-xs text-zinc-400">
+                        No airing alerts for your watchlist today. Add airing shows to your Watchlist to get notified!
+                      </p>
+                    ) : (
+                      alerts.map((s) => {
+                        const m = s.media;
+                        const aired = s.airingAt <= Math.floor(Date.now() / 1000);
+                        return (
+                          <button
+                            key={`${m.id}-${s.episode}`}
+                            type="button"
+                            onClick={() => {
+                              setOpenNotif(false);
+                              navigate(`/watch/${m.id}?ep=${s.episode}`);
+                            }}
+                            className="flex w-full items-center gap-2.5 p-2.5 text-left hover:bg-white/10 transition"
+                          >
+                            <img
+                              src={m.coverImage?.large}
+                              alt={pickTitle(m.title)}
+                              className="h-11 w-8 shrink-0 rounded-lg object-cover"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold text-white">
+                                {pickTitle(m.title)}
+                              </p>
+                              <p className="text-[11px] text-zinc-400">
+                                Ep {s.episode} •{" "}
+                                <span className={aired ? "text-emerald-400 font-semibold" : "text-violet-300"}>
+                                  {aired
+                                    ? "Aired"
+                                    : new Date(s.airingAt * 1000).toLocaleTimeString(undefined, {
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
+                                </span>
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Settings */}
             <button

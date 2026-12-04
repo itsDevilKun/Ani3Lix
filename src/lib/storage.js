@@ -6,6 +6,7 @@ const PREFERRED_PROVIDER_KEY = "anivexa_preferred_provider_v1";
 const PLAYER_PREFS_KEY = "ani3lix_player_prefs_v1";
 const WATCHED_EPS_KEY = "ani3lix_watched_eps_v1";
 const LOCAL_PROFILE_KEY = "ani3lix_local_profile_v1";
+const PLAYLISTS_KEY = "ani3lix_playlists_v1";
 
 function safeRead(key, fallback) {
   try {
@@ -234,6 +235,63 @@ export function markEpisodesUpTo(animeId, epNumbers = []) {
   return next;
 }
 
+export function getPlaylists() {
+  const list = safeRead(PLAYLISTS_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function createPlaylist(name) {
+  const cleanName = String(name || "").trim().slice(0, 40);
+  if (!cleanName) return getPlaylists();
+  const list = getPlaylists();
+  if (list.length >= 20) return list;
+  const next = [
+    {
+      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      items: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    },
+    ...list,
+  ];
+  safeWrite(PLAYLISTS_KEY, next);
+  return next;
+}
+
+export function deletePlaylist(playlistId) {
+  const next = getPlaylists().filter((p) => p.id !== playlistId);
+  safeWrite(PLAYLISTS_KEY, next);
+  return next;
+}
+
+export function toggleAnimeInPlaylist(playlistId, anime) {
+  const id = Number(anime?.id);
+  if (!id) return getPlaylists();
+  const list = getPlaylists();
+  const next = list.map((p) => {
+    if (p.id !== playlistId) return p;
+    const items = Array.isArray(p.items) ? p.items : [];
+    const exists = items.some((i) => Number(i.id) === id);
+    const updatedItems = exists
+      ? items.filter((i) => Number(i.id) !== id)
+      : [
+          {
+            id,
+            title: anime.title,
+            coverImage: anime.coverImage,
+            format: anime.format,
+            episodes: anime.episodes,
+            averageScore: anime.averageScore,
+          },
+          ...items,
+        ].slice(0, 100);
+    return { ...p, items: updatedItems, updatedAt: Date.now() };
+  });
+  safeWrite(PLAYLISTS_KEY, next);
+  return next;
+}
+
 export function exportBackupData() {
   return {
     app: "Ani3Lix",
@@ -244,6 +302,7 @@ export function exportBackupData() {
     localProfile: getLocalProfile(),
     preferredProvider: getPreferredProvider(),
     playerPrefs: getPlayerPrefs(),
+    playlists: getPlaylists(),
   };
 }
 
@@ -338,5 +397,18 @@ export function importBackupData(data) {
     if (typeof p.cinemaGlow === "boolean") safePrefs.cinemaGlow = p.cinemaGlow;
     if (Number.isFinite(Number(p.volume))) safePrefs.volume = Math.min(1, Math.max(0, Number(p.volume)));
     setPlayerPrefs(safePrefs);
+  }
+  if (Array.isArray(data.playlists)) {
+    const cleanPls = data.playlists
+      .filter((pl) => pl && typeof pl === "object" && typeof pl.name === "string")
+      .slice(0, 20)
+      .map((pl) => ({
+        id: typeof pl.id === "string" && pl.id ? pl.id.slice(0, 32) : `pl-${Date.now().toString(36)}`,
+        name: String(pl.name).trim().slice(0, 40) || "Playlist",
+        items: Array.isArray(pl.items) ? pl.items.map(sanitizeImportedAnime).filter(Boolean).slice(0, 100) : [],
+        createdAt: Number.isFinite(Number(pl.createdAt)) ? Number(pl.createdAt) : Date.now(),
+        updatedAt: Date.now(),
+      }));
+    if (cleanPls.length > 0) safeWrite(PLAYLISTS_KEY, cleanPls);
   }
 }

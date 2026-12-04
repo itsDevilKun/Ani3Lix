@@ -9,6 +9,7 @@ import { DEFAULT_SITE_CONFIG, SiteConfigContext, isSafeHttpUrl } from "./lib/con
 import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 import { initTelegramMiniApp } from "./lib/telegram";
 import { pullCloudSync, scheduleCloudSync } from "./lib/cloudSync";
+import { updatePageSeo } from "./lib/seo";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -158,6 +159,43 @@ export default function App() {
   }
 
   const watchMatch = loc.path.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
+
+  useEffect(() => {
+    if (watchMatch) return; // WatchPage sets rich anime-specific SEO
+    const routeSeo = {
+      "/": {
+        title: "Ani3Lix — Watch HD Anime Online Free (Sub & Dub)",
+        description:
+          "Watch HD anime online for free on Ani3Lix — stream subbed and dubbed anime, seasonal releases, movies, and simulcasts with AniSkip and Cloud Sync.",
+      },
+      "/browse": {
+        title: "Anime Catalog & Search — Ani3Lix",
+        description:
+          "Browse and filter thousands of anime by genre, format, season, year, and country on Ani3Lix.",
+      },
+      "/schedule": {
+        title: "Anime Airing Schedule — Ani3Lix",
+        description:
+          "7-day anime release calendar with live airing countdowns on Ani3Lix.",
+      },
+      "/profile": {
+        title: "My Profile, Watchlist & Playlists — Ani3Lix",
+        description:
+          "Manage your anime watchlist, watch history, custom playlists, AniList sync, and Ani3Lix Cloud backup.",
+      },
+      "/mylist": {
+        title: "My Watchlist — Ani3Lix",
+        description: "Manage your anime watchlist, watch history, and custom playlists on Ani3Lix.",
+      },
+      "/settings": {
+        title: "Settings & Themes — Ani3Lix",
+        description:
+          "Customize themes, Liquid Glass blur, subtitle styles, and playback preferences on Ani3Lix.",
+      },
+    };
+    const meta = routeSeo[loc.path] || routeSeo["/"];
+    updatePageSeo({ ...meta, path: loc.path });
+  }, [loc.path, Boolean(watchMatch)]);
 
   return (
     <SiteConfigContext.Provider value={siteConfig}>

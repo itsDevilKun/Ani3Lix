@@ -57,6 +57,7 @@ import {
 } from "../lib/storage";
 import { getCloudAuth } from "../lib/cloudSync";
 import { useSiteConfig } from "../lib/config";
+import { updatePageSeo } from "../lib/seo";
 import { pushEpisodeProgressToAniList } from "../lib/anilistSync";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
@@ -143,6 +144,29 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
   useEffect(() => {
     onCloseMiniPlayer?.();
   }, [animeId]);
+
+  useEffect(() => {
+    if (!anime) return;
+    const titleStr = pickTitle(anime.title);
+    const epPart = selectedEp?.number ? ` Episode ${selectedEp.number}` : "";
+    const desc = stripHtml(anime.description || "").slice(0, 155) || `Watch ${titleStr}${epPart} in HD Sub & Dub on Ani3Lix.`;
+    const img = anime.bannerImage || anime.coverImage?.extraLarge || anime.coverImage?.large;
+    updatePageSeo({
+      title: `Watch ${titleStr}${epPart} — Ani3Lix`,
+      description: desc,
+      path: `/watch/${animeId}`,
+      image: img,
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": anime.format === "MOVIE" ? "Movie" : "TVSeries",
+        name: titleStr,
+        description: desc,
+        image: img,
+        genre: Array.isArray(anime.genres) ? anime.genres : undefined,
+        numberOfEpisodes: anime.episodes || undefined,
+      },
+    });
+  }, [anime, selectedEp?.number, animeId]);
   const [showTrailer, setShowTrailer] = useState(false);
   const [shareMsg, setShareMsg] = useState("");
   const [reactions, setReactions] = useState({ fire: 0, love: 0, feels: 0, peak: 0 });

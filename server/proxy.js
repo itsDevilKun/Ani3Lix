@@ -1562,7 +1562,52 @@ async function handleAnivexaForward(req, res, pathname, search) {
   }
 }
 
-function serveStaticDist(res, pathname) {
+function getRequestOrigin(req) {
+  const host = req?.headers?.["x-forwarded-host"] || req?.headers?.host;
+  const proto = req?.headers?.["x-forwarded-proto"] || (host && !host.startsWith("localhost") ? "https" : "http");
+  if (host) return `${String(proto).split(",")[0].trim()}://${String(host).split(",")[0].trim()}`;
+  return "https://ani3lix.up.railway.app";
+}
+
+function escapeAttr(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function fetchAnimeSeoMeta(animeId) {
+  const key = `seo:anime:${animeId}`;
+  const cached = await getCachedPersistent(key, 6 * 3600_000);
+  if (cached) return cached;
+  try {
+    const query = `query ($id: Int) { Media(id: $id, type: ANIME) { id title { english romaji } description(asHtml: false) bannerImage coverImage { extraLarge large } format episodes } }`;
+    const r = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: { id: Number(animeId) } }),
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const m = j?.data?.Media;
+    if (!m) return null;
+    const meta = {
+      title: m.title?.english || m.title?.romaji || `Anime #${animeId}`,
+      description: String(m.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160),
+      image: m.bannerImage || m.coverImage?.extraLarge || m.coverImage?.large || "",
+      format: m.format || "TV",
+      episodes: m.episodes || null,
+    };
+    setCached(key, meta, 6 * 3600_000);
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+async function serveStaticDist(res, pathname, req) {
   if (!existsSync(DIST_DIR)) return false;
   const relPath = (pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "")).replace(/\.\./g, "");
   let filePath = resolve(DIST_DIR, relPath);
@@ -1576,7 +1621,35 @@ function serveStaticDist(res, pathname) {
   if (!existsSync(filePath)) return false;
 
   const ext = extname(filePath);
-  const content = readFileSync(filePath);
+  let content = readFileSync(filePath);
+
+  if (ext === ".html") {
+    const origin = getRequestOrigin(req);
+    const watchSeoMatch = pathname.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
+    if (watchSeoMatch) {
+      const meta = await fetchAnimeSeoMeta(watchSeoMatch[1]);
+      if (meta) {
+        let html = content.toString("utf8");
+        const pageTitle = escapeAttr(`Watch ${meta.title} — Ani3Lix`);
+        const pageDesc = escapeAttr(meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`);
+        const pageUrl = escapeAttr(`${origin}/watch/${watchSeoMatch[1]}`);
+        const pageImg = escapeAttr(meta.image || `${origin}/icon.svg`);
+        html = html
+          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
+          .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
+          .replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, `$1${pageUrl}$2`)
+          .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, `$1${pageTitle}$2`)
+          .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
+          .replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/i, `$1${pageUrl}$2`)
+          .replace(/(<meta\s+property="og:image"\s+content=")[^"]*(")/i, `$1${pageImg}$2`)
+          .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, `$1${pageTitle}$2`)
+          .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
+          .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i, `$1${pageImg}$2`);
+        content = Buffer.from(html, "utf8");
+      }
+    }
+  }
+
   res.writeHead(
     200,
     applySecurityHeaders(
@@ -2190,7 +2263,61 @@ const server = http.createServer(async (req, res) => {
       return await handleFlixSegmentProxy(res, urlObj);
     }
 
-    if (serveStaticDist(res, pathname)) return;
+    if (pathname === "/robots.txt") {
+      const origin = getRequestOrigin(req);
+      const body = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /api/",
+        "Disallow: /settings",
+        "",
+        `Sitemap: ${origin}/sitemap.xml`,
+      ].join("\n");
+      res.writeHead(200, applySecurityHeaders({ "Content-Type": "text/plain; charset=utf-8" }));
+      return res.end(body);
+    }
+    if (pathname === "/sitemap.xml") {
+      const origin = getRequestOrigin(req);
+      const cachedXml = getCached(`sitemap:${origin}`);
+      if (cachedXml) {
+        res.writeHead(200, applySecurityHeaders({ "Content-Type": "application/xml; charset=utf-8" }));
+        return res.end(cachedXml);
+      }
+      const urls = new Set(["/", "/browse", "/schedule"]);
+      const homeData = await getCachedPersistent("anilist:home", 60 * 60_000);
+      if (homeData) {
+        for (const list of [
+          homeData.latestAiring,
+          homeData.trending,
+          homeData.seasonal,
+          homeData.movies,
+          homeData.popular,
+          homeData.topAiring,
+          homeData.topRated,
+        ]) {
+          for (const m of list || []) {
+            if (m?.id) urls.add(`/watch/${m.id}`);
+          }
+        }
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ...[...urls].map(
+          (u) =>
+            `  <url><loc>${escapeAttr(origin + u)}</loc><lastmod>${today}</lastmod><changefreq>${
+              u === "/" || u === "/schedule" ? "hourly" : "daily"
+            }</changefreq></url>`
+        ),
+        "</urlset>",
+      ].join("\n");
+      setCached(`sitemap:${origin}`, xml, 3600_000);
+      res.writeHead(200, applySecurityHeaders({ "Content-Type": "application/xml; charset=utf-8" }));
+      return res.end(xml);
+    }
+
+    if (await serveStaticDist(res, pathname, req)) return;
 
     sendJson(res, 404, { error: "Not found" });
   } catch (err) {

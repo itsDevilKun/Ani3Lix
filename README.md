@@ -53,7 +53,7 @@
   - **Release Alerts Notification Bell**: Top-bar **Notifications** dropdown alerts you when shows in your Watchlist or History air new episodes today, alongside **What's New** site updates.
   - **Settings (`/settings`)**: Centralized controls for 12 themes + custom accent picker, Glass Blur, Ambient Orbs, **English / Romaji** title language, default audio (`Sub`/`Dub`), seek step (`5s`–`30s`), Auto-Next, Auto-Skip OP/ED, subtitle size/style/position/color, episode list layout (`Grid`/`List`), preferred provider reset, and JSON **Export / Import** backup.
   - **Live Update Notifications**: Automatic **What's New** modal showing live GitHub commits on every deployment.
-  - **PWA Ready**: Fullscreen web app manifest + Service Worker (`sw.js`) for fast mobile installation.
+  - **PWA & SEO Ready**: Fullscreen web app manifest + Service Worker (`sw.js`), Open Graph / Twitter Card tags, `WebSite` + `TVSeries`/`Movie` JSON-LD structured data, dynamic `/robots.txt`, `/sitemap.xml`, and server-side dynamic OG/SEO meta injection on `/watch/:id` links.
 - **Non-Intrusive Monetization**: Env-configurable native/banner ad slots (`AdSlot`), Social Bar script injection, and optional Support link.
 
 ---

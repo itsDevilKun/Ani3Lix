@@ -2276,6 +2276,26 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, applySecurityHeaders({ "Content-Type": "text/plain; charset=utf-8" }));
       return res.end(body);
     }
+    if (pathname === "/llms.txt") {
+      const origin = getRequestOrigin(req);
+      const body = [
+        "# Ani3Lix",
+        "",
+        "> Ani3Lix is a modern Liquid Glass anime streaming web application offering HD subbed and dubbed anime, seasonal simulcasts, anime movies, airing schedules, AniSkip intro/outro detection, cloud account sync, global live chat, and community reviews.",
+        "",
+        "## Main Pages",
+        `- [Home](${origin}/): Trending, latest airing, seasonal highlights, anime movies, and rankings.`,
+        `- [Catalog](${origin}/browse): Search and filter anime by genre, format, status, season, year, and country.`,
+        `- [Airing Schedule](${origin}/schedule): 7-day anime release calendar with live countdowns.`,
+        `- [Profile & Playlists](${origin}/profile): Watchlist, watch history, custom playlists, AniList sync, and cloud backup.`,
+        "",
+        "## Machine-Readable Endpoints",
+        `- [XML Sitemap](${origin}/sitemap.xml)`,
+        `- [Robots.txt](${origin}/robots.txt)`,
+      ].join("\n");
+      res.writeHead(200, applySecurityHeaders({ "Content-Type": "text/plain; charset=utf-8" }));
+      return res.end(body);
+    }
     if (pathname === "/sitemap.xml") {
       const origin = getRequestOrigin(req);
       const cachedXml = getCached(`sitemap:${origin}`);

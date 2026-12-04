@@ -1,0 +1,13 @@
+# Ani3Lix
+
+> Ani3Lix is a modern Liquid Glass anime streaming web application offering HD subbed and dubbed anime, seasonal simulcasts, anime movies, airing schedules, AniSkip intro/outro detection, cloud account sync, global live chat, and community reviews.
+
+## Main Pages
+- [Home](https://ani3lix.up.railway.app/): Trending, latest airing, seasonal highlights, anime movies, and rankings.
+- [Catalog](https://ani3lix.up.railway.app/browse): Search and filter anime by genre, format, status, season, year, and country.
+- [Airing Schedule](https://ani3lix.up.railway.app/schedule): 7-day anime release calendar with live countdowns.
+- [Profile & Playlists](https://ani3lix.up.railway.app/profile): Watchlist, watch history, custom playlists, AniList sync, and cloud backup.
+
+## Machine-Readable Endpoints
+- [XML Sitemap](https://ani3lix.up.railway.app/sitemap.xml)
+- [Robots.txt](https://ani3lix.up.railway.app/robots.txt)

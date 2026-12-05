@@ -196,6 +196,224 @@ async function tgCall(botToken, method, body) {
   return res.json().catch(() => null);
 }
 
+let autopostRulesMem = {};
+const autopostPostedEpMem = new Map();
+const autopostSequelsMem = new Map();
+
+function getPublicSiteUrl() {
+  const raw = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app";
+  return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, "") : "https://ani3lix.up.railway.app";
+}
+
+async function getAutopostRules() {
+  if (CLOUD_ENABLED) {
+    const raw = await redisCmd(["GET", "ani3lix:tg:watchers"]);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          autopostRulesMem = parsed;
+          return parsed;
+        }
+      } catch {}
+    }
+  }
+  return autopostRulesMem;
+}
+
+async function saveAutopostRules(rules) {
+  autopostRulesMem = rules;
+  if (CLOUD_ENABLED) {
+    await redisCmd(["SET", "ani3lix:tg:watchers", JSON.stringify(rules)]);
+  }
+}
+
+async function getPostedEp(channelId, animeId) {
+  const key = `${channelId}:${animeId}`;
+  if (CLOUD_ENABLED) {
+    const val = await redisCmd(["GET", `ani3lix:tg:posted:${key}`]);
+    if (val !== null && val !== undefined) return Number(val) || 0;
+  }
+  return autopostPostedEpMem.get(key) || 0;
+}
+
+async function setPostedEp(channelId, animeId, ep) {
+  const key = `${channelId}:${animeId}`;
+  autopostPostedEpMem.set(key, ep);
+  if (CLOUD_ENABLED) {
+    await redisCmd(["SET", `ani3lix:tg:posted:${key}`, String(ep)]);
+  }
+}
+
+async function getKnownSequels(animeId) {
+  if (CLOUD_ENABLED) {
+    const raw = await redisCmd(["GET", `ani3lix:tg:sequels:${animeId}`]);
+    if (raw) {
+      try {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.map(Number);
+      } catch {}
+    }
+  }
+  return autopostSequelsMem.get(String(animeId)) || null;
+}
+
+async function setKnownSequels(animeId, ids) {
+  const clean = [...new Set(ids.map(Number).filter(Boolean))];
+  autopostSequelsMem.set(String(animeId), clean);
+  if (CLOUD_ENABLED) {
+    await redisCmd(["SET", `ani3lix:tg:sequels:${animeId}`, JSON.stringify(clean)]);
+  }
+}
+
+async function fetchAniListAnimeForAutopost(idOrQuery) {
+  const isId = /^\d+$/.test(String(idOrQuery).trim());
+  const query = isId
+    ? `query ($id: Int) { Media(id: $id, type: ANIME) { id title { english romaji } coverImage { extraLarge large } bannerImage format status episodes averageScore genres nextAiringEpisode { episode airingAt } relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } } } }`
+    : `query ($search: String) { Media(search: $search, type: ANIME, sort: POPULARITY_DESC) { id title { english romaji } coverImage { extraLarge large } bannerImage format status episodes averageScore genres nextAiringEpisode { episode airingAt } relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } } } }`;
+  const variables = isId ? { id: Number(idOrQuery) } : { search: String(idOrQuery).trim() };
+  const r = await fetch(ANILIST_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  return j?.data?.Media || null;
+}
+
+async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, buttonText, buttonUrl) {
+  const reply_markup = {
+    inline_keyboard: [[{ text: buttonText, url: buttonUrl }]],
+  };
+  if (photoUrl && /^https?:\/\//i.test(photoUrl)) {
+    const res = await tgCall(botToken, "sendPhoto", {
+      chat_id: channelId,
+      photo: photoUrl,
+      caption,
+      parse_mode: "HTML",
+      reply_markup,
+    });
+    if (res?.ok) return res;
+  }
+  return tgCall(botToken, "sendMessage", {
+    chat_id: channelId,
+    text: caption,
+    parse_mode: "HTML",
+    disable_web_page_preview: false,
+    reply_markup,
+  });
+}
+
+async function postAnimeEpisodeToChannel(botToken, channelId, media, epNumber) {
+  const siteUrl = getPublicSiteUrl();
+  const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
+  const score = media.averageScore ? `⭐ <b>Score:</b> ${media.averageScore}%\n` : "";
+  const genres = Array.isArray(media.genres) && media.genres.length
+    ? `🏷️ <b>Genres:</b> ${escapeHtml(media.genres.slice(0, 4).join(", "))}\n`
+    : "";
+  const caption = [
+    `🔥 <b>New Episode Released!</b>`,
+    ``,
+    `🎬 <b>${escapeHtml(title)}</b>`,
+    `📺 <b>Episode:</b> ${epNumber} (${escapeHtml(media.format || "TV")})`,
+    `${score}${genres}`,
+    `▶ Stream now in HD (Sub &amp; Dub) on <b>Ani3Lix</b>!`,
+  ].join("\n");
+  const photo = media.coverImage?.extraLarge || media.coverImage?.large || media.bannerImage || "";
+  return sendChannelPhotoPost(
+    botToken,
+    channelId,
+    photo,
+    caption,
+    `▶ Watch Episode ${epNumber}`,
+    `${siteUrl}/watch/${media.id}?ep=${epNumber}`
+  );
+}
+
+async function postSequelToChannel(botToken, channelId, parentTitle, sequelNode) {
+  const siteUrl = getPublicSiteUrl();
+  const seqTitle = sequelNode.title?.english || sequelNode.title?.romaji || `Anime #${sequelNode.id}`;
+  const statusLabel = String(sequelNode.status || "ANNOUNCED").replace(/_/g, " ");
+  const caption = [
+    `🚨 <b>New Sequel / Season Update!</b>`,
+    ``,
+    `🎬 <b>${escapeHtml(seqTitle)}</b>`,
+    `🔗 <b>Sequel to:</b> ${escapeHtml(parentTitle)}`,
+    `📌 <b>Status:</b> ${escapeHtml(statusLabel)} (${escapeHtml(sequelNode.format || "TV")})`,
+    ``,
+    `🔔 Track &amp; stream on <b>Ani3Lix</b>!`,
+  ].join("\n");
+  const photo = sequelNode.coverImage?.extraLarge || sequelNode.coverImage?.large || "";
+  return sendChannelPhotoPost(
+    botToken,
+    channelId,
+    photo,
+    caption,
+    `🔗 View on Ani3Lix`,
+    `${siteUrl}/watch/${sequelNode.id}`
+  );
+}
+
+async function runTelegramAutopostCheck() {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return { checked: 0, posted: 0 };
+  const rules = await getAutopostRules();
+  const entries = Object.entries(rules);
+  if (entries.length === 0) return { checked: 0, posted: 0 };
+
+  let posted = 0;
+  for (const [animeId, rule] of entries) {
+    const channels = Array.isArray(rule?.channels) ? rule.channels : [];
+    if (channels.length === 0) continue;
+    try {
+      const media = await fetchAniListAnimeForAutopost(animeId);
+      if (!media) continue;
+      const title = media.title?.english || media.title?.romaji || rule.title || `Anime #${animeId}`;
+      const latestEp = media.nextAiringEpisode?.episode
+        ? Math.max(0, Number(media.nextAiringEpisode.episode) - 1)
+        : Number(media.episodes) || 0;
+
+      if (latestEp > 0) {
+        for (const ch of channels) {
+          const prevEp = await getPostedEp(ch, animeId);
+          if (latestEp > prevEp) {
+            const res = await postAnimeEpisodeToChannel(botToken, ch, media, latestEp);
+            if (res?.ok) {
+              await setPostedEp(ch, animeId, latestEp);
+              posted++;
+            }
+          }
+        }
+      }
+
+      const sequelEdges = (media.relations?.edges || []).filter(
+        (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
+      );
+      const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
+      const known = await getKnownSequels(animeId);
+      if (known === null) {
+        await setKnownSequels(animeId, currentSequelIds);
+      } else {
+        const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
+        if (newSequels.length > 0) {
+          for (const edge of newSequels) {
+            for (const ch of channels) {
+              const res = await postSequelToChannel(botToken, ch, title, edge.node);
+              if (res?.ok) posted++;
+            }
+          }
+          await setKnownSequels(animeId, currentSequelIds);
+        }
+      }
+    } catch (err) {
+      console.error(`[telegram autopost] error for ${animeId}:`, err.message);
+    }
+  }
+  return { checked: entries.length, posted };
+}
+
 function getTelegramAdminSet() {
   return new Set(
     String(process.env.TELEGRAM_ADMIN_IDS || "")
@@ -251,6 +469,13 @@ async function handleTelegramAdminCommand(botToken, msg) {
         `/toggleads — Toggle site ads on/off live`,
         `/clearcache — Clear AniList/AniZip/AniSkip cache`,
         `/myid — Show your Telegram user ID`,
+        ``,
+        `📢 <b>Channel Autoposter</b>`,
+        `/watch &lt;anime/id&gt; &lt;@channel&gt; — Auto-post new episodes &amp; sequels`,
+        `/unwatch &lt;animeId&gt; &lt;@channel&gt; — Remove channel subscription`,
+        `/watchers — List all active channel subscriptions`,
+        `/testpost &lt;animeId&gt; &lt;@channel&gt; — Send a test episode post`,
+        `/checkupdates — Check for new episodes &amp; sequels now`,
       ].join("\n"),
     });
     return;
@@ -344,6 +569,134 @@ async function handleTelegramAdminCommand(botToken, msg) {
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       text: `🧹 Cleared ${prev} cached entries.`,
+    });
+    return;
+  }
+
+  if (command === "/watch") {
+    if (rest.length < 2) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "Usage: /watch <anime name or AniList ID> <@channel or -100chatId>\nExample: /watch Solo Leveling @SoloLevelingChannel",
+      });
+      return;
+    }
+    const targetChannel = rest[rest.length - 1];
+    const queryOrId = rest.slice(0, -1).join(" ");
+    const media = await fetchAniListAnimeForAutopost(queryOrId);
+    if (!media) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: `❌ Could not find anime matching "${queryOrId}".`,
+      });
+      return;
+    }
+    const rules = await getAutopostRules();
+    const idKey = String(media.id);
+    const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
+    const existing = rules[idKey] || { title, channels: [] };
+    if (!existing.channels.includes(targetChannel)) {
+      existing.channels.push(targetChannel);
+    }
+    existing.title = title;
+    rules[idKey] = existing;
+    await saveAutopostRules(rules);
+
+    const latestEp = media.nextAiringEpisode?.episode
+      ? Math.max(0, Number(media.nextAiringEpisode.episode) - 1)
+      : Number(media.episodes) || 0;
+    if (latestEp > 0 && (await getPostedEp(targetChannel, idKey)) === 0) {
+      await setPostedEp(targetChannel, idKey, latestEp);
+    }
+    const seqIds = (media.relations?.edges || [])
+      .filter((e) => e?.relationType === "SEQUEL" && e?.node?.id)
+      .map((e) => Number(e.node.id));
+    if ((await getKnownSequels(idKey)) === null) {
+      await setKnownSequels(idKey, seqIds);
+    }
+
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `✅ Subscribed <code>${escapeHtml(targetChannel)}</code> to <b>${escapeHtml(title)}</b> (ID: <code>${idKey}</code>, baseline Ep ${latestEp}).\n\nMake sure the bot is an <b>Admin</b> in that channel! Send /testpost ${idKey} ${escapeHtml(targetChannel)} to test.`,
+    });
+    return;
+  }
+
+  if (command === "/unwatch") {
+    const [idKey, targetChannel] = rest;
+    if (!idKey || !targetChannel) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "Usage: /unwatch <animeId> <@channel or -100chatId>",
+      });
+      return;
+    }
+    const rules = await getAutopostRules();
+    if (!rules[idKey]) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: `No subscription found for ID ${idKey}.`,
+      });
+      return;
+    }
+    rules[idKey].channels = (rules[idKey].channels || []).filter((c) => c !== targetChannel);
+    if (rules[idKey].channels.length === 0) delete rules[idKey];
+    await saveAutopostRules(rules);
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: `🗑️ Removed ${targetChannel} from anime ${idKey}.`,
+    });
+    return;
+  }
+
+  if (command === "/watchers") {
+    const rules = await getAutopostRules();
+    const lines = Object.entries(rules).map(
+      ([id, r]) => `• <b>${escapeHtml(r.title || id)}</b> (<code>${id}</code>) → ${(r.channels || []).map(escapeHtml).join(", ")}`
+    );
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: lines.length
+        ? `📢 <b>Active Channel Subscriptions</b>\n\n${lines.join("\n")}`
+        : "No active channel subscriptions yet. Use /watch &lt;anime&gt; &lt;@channel&gt;.",
+    });
+    return;
+  }
+
+  if (command === "/testpost") {
+    const [idKey, targetChannel] = rest;
+    if (!idKey || !targetChannel) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: "Usage: /testpost <animeId> <@channel or -100chatId>",
+      });
+      return;
+    }
+    const media = await fetchAniListAnimeForAutopost(idKey);
+    if (!media) {
+      await tgCall(botToken, "sendMessage", { chat_id: chatId, text: `❌ Anime ${idKey} not found.` });
+      return;
+    }
+    const latestEp = media.nextAiringEpisode?.episode
+      ? Math.max(1, Number(media.nextAiringEpisode.episode) - 1)
+      : Number(media.episodes) || 1;
+    const res = await postAnimeEpisodeToChannel(botToken, targetChannel, media, latestEp);
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: res?.ok
+        ? `✅ Test post sent to ${targetChannel}!`
+        : `❌ Failed (${res?.description || "check that the bot is Admin in that channel"}).`,
+    });
+    return;
+  }
+
+  if (command === "/checkupdates") {
+    const stats = await runTelegramAutopostCheck();
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: `🔄 Checked ${stats.checked} subscribed anime — posted ${stats.posted} new update(s).`,
     });
     return;
   }
@@ -2360,5 +2713,8 @@ server.listen(PORT, "0.0.0.0", () => {
   }
   if (process.env.TELEGRAM_BOT_TOKEN) {
     startTelegramBotPolling();
+    setTimeout(runTelegramAutopostCheck, 30_000);
+    setInterval(runTelegramAutopostCheck, 10 * 60_000);
+    console.log("Telegram multi-channel anime autoposter enabled (10m interval).");
   }
 });

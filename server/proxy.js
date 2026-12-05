@@ -414,6 +414,369 @@ async function runTelegramAutopostCheck() {
   return { checked: entries.length, posted };
 }
 
+const pendingAdminInputs = new Map();
+
+async function subscribeAnimeToChannel(queryOrId, targetChannel) {
+  const media = await fetchAniListAnimeForAutopost(queryOrId);
+  if (!media) return { ok: false, error: `Could not find anime matching "${queryOrId}".` };
+  const rules = await getAutopostRules();
+  const idKey = String(media.id);
+  const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
+  const existing = rules[idKey] || { title, channels: [] };
+  if (!existing.channels.includes(targetChannel)) {
+    existing.channels.push(targetChannel);
+  }
+  existing.title = title;
+  rules[idKey] = existing;
+  await saveAutopostRules(rules);
+
+  const latestEp = media.nextAiringEpisode?.episode
+    ? Math.max(0, Number(media.nextAiringEpisode.episode) - 1)
+    : Number(media.episodes) || 0;
+  if (latestEp > 0 && (await getPostedEp(targetChannel, idKey)) === 0) {
+    await setPostedEp(targetChannel, idKey, latestEp);
+  }
+  const seqIds = (media.relations?.edges || [])
+    .filter((e) => e?.relationType === "SEQUEL" && e?.node?.id)
+    .map((e) => Number(e.node.id));
+  if ((await getKnownSequels(idKey)) === null) {
+    await setKnownSequels(idKey, seqIds);
+  }
+  return { ok: true, idKey, title, latestEp, targetChannel };
+}
+
+async function postAnnouncementToChannel(botToken, channelId, argText) {
+  let tgRes = await tgCall(botToken, "sendMessage", {
+    chat_id: channelId,
+    text: argText,
+    parse_mode: "HTML",
+    disable_web_page_preview: false,
+  });
+  if (!tgRes?.ok) {
+    tgRes = await tgCall(botToken, "sendMessage", {
+      chat_id: channelId,
+      text: argText,
+      disable_web_page_preview: false,
+    });
+  }
+  return tgRes;
+}
+
+async function buildAdminPanelView(view = "main", note = "") {
+  const activeUsers = pruneAndCountActiveUsers();
+  const uptimeHrs = ((Date.now() - SERVER_START_MS) / 3600_000).toFixed(2);
+  const adsOn =
+    runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+  const rules = await getAutopostRules();
+  const ruleEntries = Object.entries(rules);
+  const headerNote = note ? `\n\n${note}` : "";
+
+  if (view === "stats") {
+    return {
+      text: [
+        `📊 <b>Server &amp; Live Stats</b>`,
+        `👥 <b>Active Now:</b> ${activeUsers}`,
+        `🔥 <b>Peak Today:</b> ${peakActiveToday}`,
+        `⏱️ <b>Uptime:</b> ${uptimeHrs}h`,
+        `💰 <b>Ads:</b> ${adsOn ? "Enabled" : "Paused"}`,
+        `📢 <b>Autopost Anime:</b> ${ruleEntries.length}`,
+        `🗄️ <b>Cached Entries:</b> ${cache.size}${headerNote}`,
+      ].join("\n"),
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "🔄 Refresh", callback_data: "adm:stats" },
+            { text: "🆔 My Admin ID", callback_data: "adm:myid" },
+          ],
+          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+        ],
+      },
+    };
+  }
+
+  if (view === "autopost") {
+    const listLines = ruleEntries
+      .slice(0, 12)
+      .map(([id, r]) => `• <b>${escapeHtml(r.title || id)}</b> (<code>${id}</code>) → ${(r.channels || []).map(escapeHtml).join(", ")}`);
+    return {
+      text: [
+        `📢 <b>Channel Autoposter</b>`,
+        `Tracks new episodes &amp; sequels every 10m.`,
+        ``,
+        listLines.length ? listLines.join("\n") : "<i>No active subscriptions yet.</i>",
+        headerNote ? headerNote.trimStart() : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "➕ Subscribe Anime", callback_data: "adm:prompt_watch" },
+            { text: "🔄 Check Updates", callback_data: "adm:ap_check" },
+          ],
+          [
+            { text: "🧪 Test Post", callback_data: "adm:ap_test_menu" },
+            { text: "🗑️ Unwatch", callback_data: "adm:ap_unwatch_menu" },
+          ],
+          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+        ],
+      },
+    };
+  }
+
+  if (view === "ap_unwatch_menu") {
+    const buttons = [];
+    for (const [id, r] of ruleEntries.slice(0, 15)) {
+      for (const ch of r.channels || []) {
+        buttons.push([
+          {
+            text: `❌ ${(r.title || id).slice(0, 22)} (${ch})`,
+            callback_data: `adm:rm:${id}:${ch}`.slice(0, 64),
+          },
+        ]);
+      }
+    }
+    buttons.push([{ text: "⬅️ Back to Autoposter", callback_data: "adm:autopost" }]);
+    return {
+      text: `🗑️ <b>Remove Subscription</b>\nTap a subscription below to remove it:${headerNote}`,
+      reply_markup: { inline_keyboard: buttons },
+    };
+  }
+
+  if (view === "ap_test_menu") {
+    const buttons = [];
+    for (const [id, r] of ruleEntries.slice(0, 15)) {
+      for (const ch of r.channels || []) {
+        buttons.push([
+          {
+            text: `🧪 ${(r.title || id).slice(0, 22)} → ${ch}`,
+            callback_data: `adm:tp:${id}:${ch}`.slice(0, 64),
+          },
+        ]);
+      }
+    }
+    buttons.push([{ text: "⬅️ Back to Autoposter", callback_data: "adm:autopost" }]);
+    return {
+      text: `🧪 <b>Send Test Episode Post</b>\nTap a subscription below to send a live test post:${headerNote}`,
+      reply_markup: { inline_keyboard: buttons },
+    };
+  }
+
+  if (view === "ads") {
+    return {
+      text: `💰 <b>Ads &amp; Monetization</b>\n\nCurrent Status: <b>${adsOn ? "✅ ENABLED" : "⏸️ PAUSED"}</b>${headerNote}`,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: adsOn ? "⏸️ Pause Ads Live" : "▶️ Enable Ads Live", callback_data: "adm:toggleads" }],
+          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+        ],
+      },
+    };
+  }
+
+  if (view === "broadcast") {
+    const hasCh = Boolean(process.env.TELEGRAM_CHANNEL_ID);
+    return {
+      text: `📣 <b>Broadcast &amp; Announce</b>\nTarget Channel: <code>${escapeHtml(process.env.TELEGRAM_CHANNEL_ID || "Not Set")}</code>${headerNote}`,
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "📊 Send Live Stats", callback_data: "adm:bc_stats" },
+            { text: "📝 Post Announcement", callback_data: "adm:prompt_announce" },
+          ],
+          ...(hasCh ? [] : []),
+          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+        ],
+      },
+    };
+  }
+
+  if (view === "system") {
+    return {
+      text: [
+        `🗄️ <b>Cache &amp; System</b>`,
+        `• <b>In-Memory Cache:</b> ${cache.size} entries`,
+        `• <b>Upstash Redis:</b> ${CLOUD_ENABLED ? "✅ Connected" : "⚠️ Not configured"}${headerNote}`,
+      ].join("\n"),
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🧹 Clear In-Memory Cache", callback_data: "adm:clearcache" }],
+          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+        ],
+      },
+    };
+  }
+
+  return {
+    text: [
+      `🤖 <b>Ani3Lix Admin Control Panel</b>`,
+      `👥 Online: <b>${activeUsers}</b> • 📢 Watchers: <b>${ruleEntries.length}</b> • 💰 Ads: <b>${adsOn ? "ON" : "OFF"}</b>`,
+      ``,
+      `Select a category below:${headerNote}`,
+    ].join("\n"),
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "📊 Server & Stats", callback_data: "adm:stats" },
+          { text: "📢 Autoposter", callback_data: "adm:autopost" },
+        ],
+        [
+          { text: "💰 Ads Control", callback_data: "adm:ads" },
+          { text: "📣 Broadcast", callback_data: "adm:broadcast" },
+        ],
+        [
+          { text: "🗄️ Cache & System", callback_data: "adm:system" },
+          { text: "🆔 My Admin ID", callback_data: "adm:myid" },
+        ],
+      ],
+    },
+  };
+}
+
+async function handleTelegramCallbackQuery(botToken, cb) {
+  if (!cb?.id || !cb?.from?.id) return;
+  const userId = String(cb.from.id);
+  const admins = getTelegramAdminSet();
+  if (!admins.has(userId)) {
+    await tgCall(botToken, "answerCallbackQuery", {
+      callback_query_id: cb.id,
+      text: "⛔ Unauthorized. Admins only.",
+      show_alert: true,
+    });
+    return;
+  }
+
+  const data = String(cb.data || "");
+  const chatId = cb.message?.chat?.id;
+  const messageId = cb.message?.message_id;
+  if (!chatId || !messageId) {
+    await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
+    return;
+  }
+
+  let view = "main";
+  let note = "";
+  let toast = "";
+
+  if (data === "adm:main") {
+    pendingAdminInputs.delete(userId);
+    view = "main";
+  } else if (data === "adm:stats") {
+    view = "stats";
+  } else if (data === "adm:myid") {
+    view = "stats";
+    note = `🆔 Your Admin User ID: <code>${userId}</code>`;
+  } else if (data === "adm:autopost") {
+    view = "autopost";
+  } else if (data === "adm:ap_unwatch_menu") {
+    view = "ap_unwatch_menu";
+  } else if (data === "adm:ap_test_menu") {
+    view = "ap_test_menu";
+  } else if (data === "adm:ap_check") {
+    const stats = await runTelegramAutopostCheck();
+    view = "autopost";
+    note = `🔄 Checked ${stats.checked} anime — posted <b>${stats.posted}</b> update(s).`;
+    toast = `Checked ${stats.checked} anime`;
+  } else if (data.startsWith("adm:rm:")) {
+    const parts = data.slice(7).split(":");
+    const idKey = parts[0];
+    const ch = parts.slice(1).join(":");
+    const rules = await getAutopostRules();
+    if (rules[idKey]) {
+      rules[idKey].channels = (rules[idKey].channels || []).filter((c) => c !== ch);
+      if (rules[idKey].channels.length === 0) delete rules[idKey];
+      await saveAutopostRules(rules);
+    }
+    view = "ap_unwatch_menu";
+    note = `🗑️ Removed <code>${escapeHtml(ch)}</code> from ID <code>${escapeHtml(idKey)}</code>.`;
+    toast = "Subscription removed";
+  } else if (data.startsWith("adm:tp:")) {
+    const parts = data.slice(7).split(":");
+    const idKey = parts[0];
+    const ch = parts.slice(1).join(":");
+    const media = await fetchAniListAnimeForAutopost(idKey);
+    if (media) {
+      const latestEp = media.nextAiringEpisode?.episode
+        ? Math.max(1, Number(media.nextAiringEpisode.episode) - 1)
+        : Number(media.episodes) || 1;
+      const res = await postAnimeEpisodeToChannel(botToken, ch, media, latestEp);
+      note = res?.ok
+        ? `✅ Test post sent to <code>${escapeHtml(ch)}</code>!`
+        : `❌ Failed: ${escapeHtml(res?.description || "Ensure bot is Admin in channel")}`;
+      toast = res?.ok ? "Test post sent!" : "Failed to post";
+    } else {
+      note = `❌ Anime ${escapeHtml(idKey)} not found.`;
+    }
+    view = "ap_test_menu";
+  } else if (data === "adm:ads") {
+    view = "ads";
+  } else if (data === "adm:toggleads") {
+    const current =
+      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+    runtimeAdsOverride = !current;
+    view = "ads";
+    toast = `Ads ${runtimeAdsOverride ? "ENABLED" : "PAUSED"}`;
+  } else if (data === "adm:broadcast") {
+    view = "broadcast";
+  } else if (data === "adm:bc_stats") {
+    if (!process.env.TELEGRAM_CHANNEL_ID) {
+      note = "⚠️ TELEGRAM_CHANNEL_ID is not set.";
+    } else {
+      const ok = await sendTelegramStatsBroadcast();
+      note = ok ? "✅ Live stats broadcast sent!" : "❌ Failed to send broadcast.";
+      toast = ok ? "Broadcast sent!" : "Failed";
+    }
+    view = "broadcast";
+  } else if (data === "adm:prompt_watch") {
+    pendingAdminInputs.set(userId, { action: "watch", expiresAt: Date.now() + 120_000 });
+    await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
+    await tgCall(botToken, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: `➕ <b>Subscribe Anime to Channel</b>\n\nReply with: <code>&lt;anime name or ID&gt; &lt;@channel&gt;</code>\nExample: <code>Solo Leveling @MyChannel</code>`,
+      reply_markup: { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "adm:main" }]] },
+    });
+    return;
+  } else if (data === "adm:prompt_announce") {
+    if (!process.env.TELEGRAM_CHANNEL_ID) {
+      view = "broadcast";
+      note = "⚠️ TELEGRAM_CHANNEL_ID is not set.";
+    } else {
+      pendingAdminInputs.set(userId, { action: "announce", expiresAt: Date.now() + 120_000 });
+      await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
+      await tgCall(botToken, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        parse_mode: "HTML",
+        text: `📝 <b>Post Announcement</b>\n\nSend your announcement text now (HTML supported) to post to <code>${escapeHtml(process.env.TELEGRAM_CHANNEL_ID)}</code>.`,
+        reply_markup: { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "adm:main" }]] },
+      });
+      return;
+    }
+  } else if (data === "adm:system") {
+    view = "system";
+  } else if (data === "adm:clearcache") {
+    const prev = cache.size;
+    cache.clear();
+    view = "system";
+    note = `🧹 Cleared <b>${prev}</b> cached entries.`;
+    toast = `Cleared ${prev} entries`;
+  }
+
+  await tgCall(botToken, "answerCallbackQuery", {
+    callback_query_id: cb.id,
+    ...(toast ? { text: toast } : {}),
+  });
+  const payload = await buildAdminPanelView(view, note);
+  await tgCall(botToken, "editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    parse_mode: "HTML",
+    ...payload,
+  });
+}
+
 function getTelegramAdminSet() {
   return new Set(
     String(process.env.TELEGRAM_ADMIN_IDS || "")
@@ -451,32 +814,56 @@ async function handleTelegramAdminCommand(botToken, msg) {
     return;
   }
 
+  const pending = pendingAdminInputs.get(userId);
+  if (pending && pending.expiresAt > Date.now() && !text.startsWith("/")) {
+    pendingAdminInputs.delete(userId);
+    if (pending.action === "watch") {
+      const parts = text.split(/\s+/);
+      if (parts.length < 2) {
+        await tgCall(botToken, "sendMessage", {
+          chat_id: chatId,
+          text: "❌ Format: <anime name or ID> <@channel>",
+        });
+        return;
+      }
+      const targetChannel = parts[parts.length - 1];
+      const queryOrId = parts.slice(0, -1).join(" ");
+      const res = await subscribeAnimeToChannel(queryOrId, targetChannel);
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        text: res.ok
+          ? `✅ Subscribed <code>${escapeHtml(res.targetChannel)}</code> to <b>${escapeHtml(res.title)}</b> (ID: <code>${res.idKey}</code>, baseline Ep ${res.latestEp}).`
+          : `❌ ${escapeHtml(res.error)}`,
+      });
+      return;
+    }
+    if (pending.action === "announce") {
+      const ch = process.env.TELEGRAM_CHANNEL_ID;
+      if (!ch) {
+        await tgCall(botToken, "sendMessage", { chat_id: chatId, text: "⚠️ TELEGRAM_CHANNEL_ID is not set." });
+        return;
+      }
+      const tgRes = await postAnnouncementToChannel(botToken, ch, text);
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: tgRes?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
+      });
+      return;
+    }
+  }
+
   const [cmd, ...rest] = text.split(/\s+/);
   const command = cmd.split("@")[0].toLowerCase();
   const argText = text.slice(cmd.length).trim();
   const channelId = process.env.TELEGRAM_CHANNEL_ID;
 
-  if (command === "/start" || command === "/help") {
+  if (command === "/start" || command === "/help" || command === "/menu" || command === "/admin") {
+    const panel = await buildAdminPanelView("main");
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: [
-        `🤖 <b>Ani3Lix Admin Bot</b>`,
-        ``,
-        `/stats — View live active users & server status`,
-        `/broadcast — Force-send live stats to channel now`,
-        `/announce &lt;text&gt; — Post a custom message to channel`,
-        `/toggleads — Toggle site ads on/off live`,
-        `/clearcache — Clear AniList/AniZip/AniSkip cache`,
-        `/myid — Show your Telegram user ID`,
-        ``,
-        `📢 <b>Channel Autoposter</b>`,
-        `/watch &lt;anime/id&gt; &lt;@channel&gt; — Auto-post new episodes &amp; sequels`,
-        `/unwatch &lt;animeId&gt; &lt;@channel&gt; — Remove channel subscription`,
-        `/watchers — List all active channel subscriptions`,
-        `/testpost &lt;animeId&gt; &lt;@channel&gt; — Send a test episode post`,
-        `/checkupdates — Check for new episodes &amp; sequels now`,
-      ].join("\n"),
+      ...panel,
     });
     return;
   }
@@ -532,19 +919,7 @@ async function handleTelegramAdminCommand(botToken, msg) {
       });
       return;
     }
-    let tgRes = await tgCall(botToken, "sendMessage", {
-      chat_id: channelId,
-      text: argText,
-      parse_mode: "HTML",
-      disable_web_page_preview: false,
-    });
-    if (!tgRes?.ok) {
-      tgRes = await tgCall(botToken, "sendMessage", {
-        chat_id: channelId,
-        text: argText,
-        disable_web_page_preview: false,
-      });
-    }
+    const tgRes = await postAnnouncementToChannel(botToken, channelId, argText);
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       text: tgRes?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
@@ -583,42 +958,16 @@ async function handleTelegramAdminCommand(botToken, msg) {
     }
     const targetChannel = rest[rest.length - 1];
     const queryOrId = rest.slice(0, -1).join(" ");
-    const media = await fetchAniListAnimeForAutopost(queryOrId);
-    if (!media) {
-      await tgCall(botToken, "sendMessage", {
-        chat_id: chatId,
-        text: `❌ Could not find anime matching "${queryOrId}".`,
-      });
+    const res = await subscribeAnimeToChannel(queryOrId, targetChannel);
+    if (!res.ok) {
+      await tgCall(botToken, "sendMessage", { chat_id: chatId, text: `❌ ${res.error}` });
       return;
-    }
-    const rules = await getAutopostRules();
-    const idKey = String(media.id);
-    const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
-    const existing = rules[idKey] || { title, channels: [] };
-    if (!existing.channels.includes(targetChannel)) {
-      existing.channels.push(targetChannel);
-    }
-    existing.title = title;
-    rules[idKey] = existing;
-    await saveAutopostRules(rules);
-
-    const latestEp = media.nextAiringEpisode?.episode
-      ? Math.max(0, Number(media.nextAiringEpisode.episode) - 1)
-      : Number(media.episodes) || 0;
-    if (latestEp > 0 && (await getPostedEp(targetChannel, idKey)) === 0) {
-      await setPostedEp(targetChannel, idKey, latestEp);
-    }
-    const seqIds = (media.relations?.edges || [])
-      .filter((e) => e?.relationType === "SEQUEL" && e?.node?.id)
-      .map((e) => Number(e.node.id));
-    if ((await getKnownSequels(idKey)) === null) {
-      await setKnownSequels(idKey, seqIds);
     }
 
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: `✅ Subscribed <code>${escapeHtml(targetChannel)}</code> to <b>${escapeHtml(title)}</b> (ID: <code>${idKey}</code>, baseline Ep ${latestEp}).\n\nMake sure the bot is an <b>Admin</b> in that channel! Send /testpost ${idKey} ${escapeHtml(targetChannel)} to test.`,
+      text: `✅ Subscribed <code>${escapeHtml(res.targetChannel)}</code> to <b>${escapeHtml(res.title)}</b> (ID: <code>${res.idKey}</code>, baseline Ep ${res.latestEp}).\n\nMake sure the bot is an <b>Admin</b> in that channel! Send /testpost ${res.idKey} ${escapeHtml(res.targetChannel)} to test.`,
     });
     return;
   }
@@ -714,8 +1063,9 @@ function startTelegramBotPolling() {
 
   const poll = async () => {
     try {
+      const allowed = encodeURIComponent(JSON.stringify(["message", "callback_query"]));
       const res = await fetch(
-        `https://api.telegram.org/bot${botToken}/getUpdates?timeout=25&offset=${offset}`,
+        `https://api.telegram.org/bot${botToken}/getUpdates?timeout=25&offset=${offset}&allowed_updates=${allowed}`,
         { signal: AbortSignal.timeout(35_000) }
       );
       if (res.status === 409) {
@@ -724,7 +1074,9 @@ function startTelegramBotPolling() {
         const data = await res.json();
         for (const upd of data?.result || []) {
           offset = upd.update_id + 1;
-          if (upd.message) {
+          if (upd.callback_query) {
+            await handleTelegramCallbackQuery(botToken, upd.callback_query);
+          } else if (upd.message) {
             await handleTelegramAdminCommand(botToken, upd.message);
           }
         }

@@ -268,9 +268,10 @@ async function setKnownSequels(animeId, ids) {
 
 async function fetchAniListAnimeForAutopost(idOrQuery) {
   const isId = /^\d+$/.test(String(idOrQuery).trim());
+  const fields = `id title { english romaji } description(asHtml: false) coverImage { extraLarge large } bannerImage format status episodes averageScore genres nextAiringEpisode { episode airingAt } relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } }`;
   const query = isId
-    ? `query ($id: Int) { Media(id: $id, type: ANIME) { id title { english romaji } coverImage { extraLarge large } bannerImage format status episodes averageScore genres nextAiringEpisode { episode airingAt } relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } } } }`
-    : `query ($search: String) { Media(search: $search, type: ANIME, sort: POPULARITY_DESC) { id title { english romaji } coverImage { extraLarge large } bannerImage format status episodes averageScore genres nextAiringEpisode { episode airingAt } relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } } } }`;
+    ? `query ($id: Int) { Media(id: $id, type: ANIME) { ${fields} } }`
+    : `query ($search: String) { Media(search: $search, type: ANIME, sort: POPULARITY_DESC) { ${fields} } }`;
   const variables = isId ? { id: Number(idOrQuery) } : { search: String(idOrQuery).trim() };
   const r = await fetch(ANILIST_ENDPOINT, {
     method: "POST",
@@ -281,6 +282,19 @@ async function fetchAniListAnimeForAutopost(idOrQuery) {
   if (!r.ok) return null;
   const j = await r.json().catch(() => null);
   return j?.data?.Media || null;
+}
+
+async function searchAniListAnimeList(search) {
+  const query = `query ($search: String) { Page(page: 1, perPage: 4) { media(search: $search, type: ANIME, sort: POPULARITY_DESC) { id title { english romaji } format status episodes averageScore seasonYear } } }`;
+  const r = await fetch(ANILIST_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables: { search: String(search).trim() } }),
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!r.ok) return [];
+  const j = await r.json().catch(() => null);
+  return j?.data?.Page?.media || [];
 }
 
 function normalizeTelegramChannel(ch) {
@@ -295,8 +309,14 @@ function normalizeTelegramChannel(ch) {
 
 async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, buttonText, buttonUrl) {
   const targetChatId = normalizeTelegramChannel(channelId);
+  const siteUrl = getPublicSiteUrl();
   const reply_markup = {
-    inline_keyboard: [[{ text: buttonText, url: buttonUrl }]],
+    inline_keyboard: [
+      [
+        { text: buttonText, url: buttonUrl },
+        { text: "🌐 Ani3Lix", url: siteUrl },
+      ],
+    ],
   };
   if (photoUrl && /^https?:\/\//i.test(photoUrl)) {
     const res = await tgCall(botToken, "sendPhoto", {
@@ -320,18 +340,25 @@ async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, butt
 async function postAnimeEpisodeToChannel(botToken, channelId, media, epNumber) {
   const siteUrl = getPublicSiteUrl();
   const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
-  const score = media.averageScore ? `⭐ <b>Score:</b> ${media.averageScore}%\n` : "";
-  const genres = Array.isArray(media.genres) && media.genres.length
-    ? `🏷️ <b>Genres:</b> ${escapeHtml(media.genres.slice(0, 4).join(", "))}\n`
-    : "";
+  const cleanDesc = String(media.description || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 150);
+  const metaParts = [
+    media.averageScore ? `⭐ ${media.averageScore}%` : "",
+    Array.isArray(media.genres) && media.genres.length ? media.genres.slice(0, 3).join(" · ") : "",
+    media.format || "TV",
+  ].filter(Boolean);
   const caption = [
-    `🔥 <b>New Episode Released!</b>`,
+    `✨ <b>${escapeHtml(title)} — Episode ${epNumber} is OUT!</b>`,
     ``,
-    `🎬 <b>${escapeHtml(title)}</b>`,
-    `📺 <b>Episode:</b> ${epNumber} (${escapeHtml(media.format || "TV")})`,
-    `${score}${genres}`,
-    `▶ Stream now in HD (Sub &amp; Dub) on <b>Ani3Lix</b>!`,
-  ].join("\n");
+    cleanDesc ? `<i>"${escapeHtml(cleanDesc)}${cleanDesc.length >= 150 ? "..." : ""}"</i>\n` : "",
+    metaParts.length ? `📌 ${escapeHtml(metaParts.join("  •  "))}` : "",
+    `▶ Stream now in crisp HD (Sub &amp; Dub) — zero popups.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const photo = media.coverImage?.extraLarge || media.coverImage?.large || media.bannerImage || "";
   return sendChannelPhotoPost(
     botToken,
@@ -348,13 +375,12 @@ async function postSequelToChannel(botToken, channelId, parentTitle, sequelNode)
   const seqTitle = sequelNode.title?.english || sequelNode.title?.romaji || `Anime #${sequelNode.id}`;
   const statusLabel = String(sequelNode.status || "ANNOUNCED").replace(/_/g, " ");
   const caption = [
-    `🚨 <b>New Sequel / Season Update!</b>`,
+    `🚨 <b>New Sequel Alert!</b>`,
     ``,
     `🎬 <b>${escapeHtml(seqTitle)}</b>`,
-    `🔗 <b>Sequel to:</b> ${escapeHtml(parentTitle)}`,
-    `📌 <b>Status:</b> ${escapeHtml(statusLabel)} (${escapeHtml(sequelNode.format || "TV")})`,
+    `Sequel to <b>${escapeHtml(parentTitle)}</b> is now <i>${escapeHtml(statusLabel)}</i> (${escapeHtml(sequelNode.format || "TV")})!`,
     ``,
-    `🔔 Track &amp; stream on <b>Ani3Lix</b>!`,
+    `🔔 Bookmark &amp; stream it first on <b>Ani3Lix</b>.`,
   ].join("\n");
   const photo = sequelNode.coverImage?.extraLarge || sequelNode.coverImage?.large || "";
   return sendChannelPhotoPost(
@@ -362,7 +388,7 @@ async function postSequelToChannel(botToken, channelId, parentTitle, sequelNode)
     channelId,
     photo,
     caption,
-    `🔗 View on Ani3Lix`,
+    `🔗 Open on Ani3Lix`,
     `${siteUrl}/watch/${sequelNode.id}`
   );
 }
@@ -481,18 +507,20 @@ async function buildAdminPanelView(view = "main", note = "") {
     runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
   const rules = await getAutopostRules();
   const ruleEntries = Object.entries(rules);
-  const headerNote = note ? `\n\n${note}` : "";
+  const divider = "━━━━━━━━━━━━━━━━━━━━";
+  const footerNote = note ? `\n\n${note}` : "";
 
   if (view === "stats") {
     return {
       text: [
-        `📊 <b>Server &amp; Live Stats</b>`,
-        `👥 <b>Active Now:</b> ${activeUsers}`,
+        `📊 <b>Live Pulse &amp; Server Health</b>`,
+        divider,
+        `🟢 <b>Active Viewers:</b> ${activeUsers}`,
         `🔥 <b>Peak Today:</b> ${peakActiveToday}`,
         `⏱️ <b>Uptime:</b> ${uptimeHrs}h`,
-        `💰 <b>Ads:</b> ${adsOn ? "Enabled" : "Paused"}`,
-        `📢 <b>Autopost Anime:</b> ${ruleEntries.length}`,
-        `🗄️ <b>Cached Entries:</b> ${cache.size}${headerNote}`,
+        `📡 <b>Tracked Shows:</b> ${ruleEntries.length}`,
+        `💰 <b>Ads:</b> ${adsOn ? "🟢 Enabled" : "🔴 Paused"}`,
+        `🗄️ <b>Cache:</b> ${cache.size} items${footerNote}`,
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [
@@ -500,23 +528,25 @@ async function buildAdminPanelView(view = "main", note = "") {
             { text: "🔄 Refresh", callback_data: "adm:stats" },
             { text: "🆔 My Admin ID", callback_data: "adm:myid" },
           ],
-          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
     };
   }
 
   if (view === "autopost") {
-    const listLines = ruleEntries
-      .slice(0, 12)
-      .map(([id, r]) => `• <b>${escapeHtml(r.title || id)}</b> (<code>${id}</code>) → ${(r.channels || []).map(escapeHtml).join(", ")}`);
+    const listLines = ruleEntries.slice(0, 12).map(([id, r]) => {
+      const chs = (r.channels || []).map((c) => escapeHtml(normalizeTelegramChannel(c))).join(", ");
+      return `• <b>${escapeHtml(r.title || id)}</b> → ${chs}`;
+    });
     return {
       text: [
-        `📢 <b>Channel Autoposter</b>`,
-        `Tracks new episodes &amp; sequels every 10m.`,
+        `📡 <b>Channel Autoposter</b>`,
+        divider,
+        `Auto-posts new episodes &amp; sequels every 10m.`,
         ``,
-        listLines.length ? listLines.join("\n") : "<i>No active subscriptions yet.</i>",
-        headerNote ? headerNote.trimStart() : "",
+        listLines.length ? listLines.join("\n") : "<i>No channels subscribed yet. Tap ➕ Subscribe to start!</i>",
+        footerNote ? footerNote.trimStart() : "",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -524,13 +554,13 @@ async function buildAdminPanelView(view = "main", note = "") {
         inline_keyboard: [
           [
             { text: "➕ Subscribe Anime", callback_data: "adm:prompt_watch" },
-            { text: "🔄 Check Updates", callback_data: "adm:ap_check" },
+            { text: "🔄 Check Now", callback_data: "adm:ap_check" },
           ],
           [
-            { text: "🧪 Test Post", callback_data: "adm:ap_test_menu" },
-            { text: "🗑️ Unwatch", callback_data: "adm:ap_unwatch_menu" },
+            { text: "🧪 Send Test Post", callback_data: "adm:ap_test_menu" },
+            { text: "🗑️ Remove", callback_data: "adm:ap_unwatch_menu" },
           ],
-          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
     };
@@ -542,7 +572,7 @@ async function buildAdminPanelView(view = "main", note = "") {
       for (const ch of r.channels || []) {
         buttons.push([
           {
-            text: `❌ ${(r.title || id).slice(0, 22)} (${ch})`,
+            text: `❌ ${(r.title || id).slice(0, 20)} (${normalizeTelegramChannel(ch)})`,
             callback_data: `adm:rm:${id}:${ch}`.slice(0, 64),
           },
         ]);
@@ -550,7 +580,7 @@ async function buildAdminPanelView(view = "main", note = "") {
     }
     buttons.push([{ text: "⬅️ Back to Autoposter", callback_data: "adm:autopost" }]);
     return {
-      text: `🗑️ <b>Remove Subscription</b>\nTap a subscription below to remove it:${headerNote}`,
+      text: `🗑️ <b>Remove Channel Subscription</b>\nTap any item below to stop auto-posting:${footerNote}`,
       reply_markup: { inline_keyboard: buttons },
     };
   }
@@ -561,7 +591,7 @@ async function buildAdminPanelView(view = "main", note = "") {
       for (const ch of r.channels || []) {
         buttons.push([
           {
-            text: `🧪 ${(r.title || id).slice(0, 22)} → ${ch}`,
+            text: `🧪 ${(r.title || id).slice(0, 20)} → ${normalizeTelegramChannel(ch)}`,
             callback_data: `adm:tp:${id}:${ch}`.slice(0, 64),
           },
         ]);
@@ -569,35 +599,41 @@ async function buildAdminPanelView(view = "main", note = "") {
     }
     buttons.push([{ text: "⬅️ Back to Autoposter", callback_data: "adm:autopost" }]);
     return {
-      text: `🧪 <b>Send Test Episode Post</b>\nTap a subscription below to send a live test post:${headerNote}`,
+      text: `🧪 <b>Send Live Test Post</b>\nPick a channel below to preview how your post looks:${footerNote}`,
       reply_markup: { inline_keyboard: buttons },
     };
   }
 
   if (view === "ads") {
     return {
-      text: `💰 <b>Ads &amp; Monetization</b>\n\nCurrent Status: <b>${adsOn ? "✅ ENABLED" : "⏸️ PAUSED"}</b>${headerNote}`,
+      text: [
+        `💰 <b>Ads &amp; Monetization</b>`,
+        divider,
+        `Status: <b>${adsOn ? "🟢 ENABLED" : "🔴 PAUSED"}</b>${footerNote}`,
+      ].join("\n"),
       reply_markup: {
         inline_keyboard: [
           [{ text: adsOn ? "⏸️ Pause Ads Live" : "▶️ Enable Ads Live", callback_data: "adm:toggleads" }],
-          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
     };
   }
 
   if (view === "broadcast") {
-    const hasCh = Boolean(process.env.TELEGRAM_CHANNEL_ID);
     return {
-      text: `📣 <b>Broadcast &amp; Announce</b>\nTarget Channel: <code>${escapeHtml(process.env.TELEGRAM_CHANNEL_ID || "Not Set")}</code>${headerNote}`,
+      text: [
+        `📣 <b>Broadcast &amp; Announce</b>`,
+        divider,
+        `Main Channel: <code>${escapeHtml(process.env.TELEGRAM_CHANNEL_ID || "Not Set")}</code>${footerNote}`,
+      ].join("\n"),
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "📊 Send Live Stats", callback_data: "adm:bc_stats" },
-            { text: "📝 Post Announcement", callback_data: "adm:prompt_announce" },
+            { text: "📊 Post Live Stats", callback_data: "adm:bc_stats" },
+            { text: "📝 Custom Message", callback_data: "adm:prompt_announce" },
           ],
-          ...(hasCh ? [] : []),
-          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
     };
@@ -606,14 +642,15 @@ async function buildAdminPanelView(view = "main", note = "") {
   if (view === "system") {
     return {
       text: [
-        `🗄️ <b>Cache &amp; System</b>`,
-        `• <b>In-Memory Cache:</b> ${cache.size} entries`,
-        `• <b>Upstash Redis:</b> ${CLOUD_ENABLED ? "✅ Connected" : "⚠️ Not configured"}${headerNote}`,
+        `⚡ <b>System &amp; Cache</b>`,
+        divider,
+        `• <b>Memory Cache:</b> ${cache.size} entries`,
+        `• <b>Upstash Redis:</b> ${CLOUD_ENABLED ? "🟢 Connected" : "🔴 Not configured"}${footerNote}`,
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [
-          [{ text: "🧹 Clear In-Memory Cache", callback_data: "adm:clearcache" }],
-          [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          [{ text: "🧹 Clear Memory Cache", callback_data: "adm:clearcache" }],
+          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
     };
@@ -621,24 +658,26 @@ async function buildAdminPanelView(view = "main", note = "") {
 
   return {
     text: [
-      `🤖 <b>Ani3Lix Admin Control Panel</b>`,
-      `👥 Online: <b>${activeUsers}</b> • 📢 Watchers: <b>${ruleEntries.length}</b> • 💰 Ads: <b>${adsOn ? "ON" : "OFF"}</b>`,
+      `✨ <b>Ani3Lix Command Center</b>`,
+      divider,
+      `🟢 <b>Online:</b> ${activeUsers}  •  🔥 <b>Peak:</b> ${peakActiveToday}`,
+      `📡 <b>Autoposter:</b> ${ruleEntries.length} show${ruleEntries.length === 1 ? "" : "s"}  •  💰 <b>Ads:</b> ${adsOn ? "ON" : "OFF"}`,
       ``,
-      `Select a category below:${headerNote}`,
+      `Choose a tool below:${footerNote}`,
     ].join("\n"),
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "📊 Server & Stats", callback_data: "adm:stats" },
-          { text: "📢 Autoposter", callback_data: "adm:autopost" },
+          { text: "📊 Live Pulse", callback_data: "adm:stats" },
+          { text: "📡 Autoposter", callback_data: "adm:autopost" },
         ],
         [
-          { text: "💰 Ads Control", callback_data: "adm:ads" },
+          { text: "🎬 Search & Post", callback_data: "adm:prompt_search" },
           { text: "📣 Broadcast", callback_data: "adm:broadcast" },
         ],
         [
-          { text: "🗄️ Cache & System", callback_data: "adm:system" },
-          { text: "🆔 My Admin ID", callback_data: "adm:myid" },
+          { text: adsOn ? "💰 Ads: ON" : "💰 Ads: OFF", callback_data: "adm:ads" },
+          { text: "⚡ System", callback_data: "adm:system" },
         ],
       ],
     },
@@ -648,27 +687,52 @@ async function buildAdminPanelView(view = "main", note = "") {
 async function handleTelegramCallbackQuery(botToken, cb) {
   if (!cb?.id || !cb?.from?.id) return;
   const userId = String(cb.from.id);
+  const data = String(cb.data || "");
+  const chatId = cb.message?.chat?.id;
+  const messageId = cb.message?.message_id;
+
+  // Public subscriber button: Trending Now
+  if (data === "pub:trending") {
+    tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id }).catch(() => {});
+    const home = await getCachedPersistent("anilist:home", 10 * 60_000);
+    const items = (home?.trending || []).slice(0, 6);
+    const siteUrl = getPublicSiteUrl();
+    const lines = items.map(
+      (m, i) => `${i + 1}. <a href="${siteUrl}/watch/${m.id}">${escapeHtml(m.title?.english || m.title?.romaji || "Anime")}</a> ${m.averageScore ? `(⭐ ${m.averageScore}%)` : ""}`
+    );
+    if (chatId) {
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        text: lines.length
+          ? `🔥 <b>Trending on Ani3Lix</b>\n\n${lines.join("\n")}`
+          : `🔥 Open <a href="${siteUrl}">Ani3Lix</a> to see what's trending right now!`,
+      });
+    }
+    return;
+  }
+
   const admins = getTelegramAdminSet();
   if (!admins.has(userId)) {
     await tgCall(botToken, "answerCallbackQuery", {
       callback_query_id: cb.id,
-      text: "⛔ Unauthorized. Admins only.",
+      text: "⛔ Admins only.",
       show_alert: true,
     });
     return;
   }
 
-  const data = String(cb.data || "");
-  const chatId = cb.message?.chat?.id;
-  const messageId = cb.message?.message_id;
   if (!chatId || !messageId) {
-    await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
+    tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id }).catch(() => {});
     return;
   }
 
+  // Acknowledge immediately so Telegram stops the button spinner right away!
+  tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id }).catch(() => {});
+
   let view = "main";
   let note = "";
-  let toast = "";
 
   if (data === "adm:main") {
     pendingAdminInputs.delete(userId);
@@ -685,10 +749,15 @@ async function handleTelegramCallbackQuery(botToken, cb) {
   } else if (data === "adm:ap_test_menu") {
     view = "ap_test_menu";
   } else if (data === "adm:ap_check") {
+    await tgCall(botToken, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: "⏳ <b>Checking AniList for new episodes &amp; sequels...</b>",
+    });
     const stats = await runTelegramAutopostCheck();
     view = "autopost";
-    note = `🔄 Checked ${stats.checked} anime — posted <b>${stats.posted}</b> update(s).`;
-    toast = `Checked ${stats.checked} anime`;
+    note = `✅ Checked <b>${stats.checked}</b> show(s) — posted <b>${stats.posted}</b> new update(s).`;
   } else if (data.startsWith("adm:rm:")) {
     const parts = data.slice(7).split(":");
     const idKey = parts[0];
@@ -700,8 +769,7 @@ async function handleTelegramCallbackQuery(botToken, cb) {
       await saveAutopostRules(rules);
     }
     view = "ap_unwatch_menu";
-    note = `🗑️ Removed <code>${escapeHtml(ch)}</code> from ID <code>${escapeHtml(idKey)}</code>.`;
-    toast = "Subscription removed";
+    note = `🗑️ Removed <code>${escapeHtml(normalizeTelegramChannel(ch))}</code>.`;
   } else if (data.startsWith("adm:tp:")) {
     const parts = data.slice(7).split(":");
     const idKey = parts[0];
@@ -713,13 +781,47 @@ async function handleTelegramCallbackQuery(botToken, cb) {
         : Number(media.episodes) || 1;
       const res = await postAnimeEpisodeToChannel(botToken, ch, media, latestEp);
       note = res?.ok
-        ? `✅ Test post sent to <code>${escapeHtml(ch)}</code>!`
-        : `❌ Failed: ${escapeHtml(res?.description || "Ensure bot is Admin in channel")}`;
-      toast = res?.ok ? "Test post sent!" : "Failed to post";
+        ? `✅ Test post sent to <code>${escapeHtml(normalizeTelegramChannel(ch))}</code>!`
+        : `❌ Failed: ${escapeHtml(res?.description || "Make sure bot is Admin in that channel")}`;
     } else {
       note = `❌ Anime ${escapeHtml(idKey)} not found.`;
     }
     view = "ap_test_menu";
+  } else if (data.startsWith("adm:pick:")) {
+    const idKey = data.slice(9);
+    const media = await fetchAniListAnimeForAutopost(idKey);
+    if (!media) {
+      view = "main";
+      note = "❌ Anime not found.";
+    } else {
+      const title = media.title?.english || media.title?.romaji || `Anime #${idKey}`;
+      const latestEp = media.nextAiringEpisode?.episode
+        ? Math.max(1, Number(media.nextAiringEpisode.episode) - 1)
+        : Number(media.episodes) || 1;
+      const siteUrl = getPublicSiteUrl();
+      pendingAdminInputs.set(userId, { action: "subscribe_id", animeId: idKey, expiresAt: Date.now() + 120_000 });
+      await tgCall(botToken, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        parse_mode: "HTML",
+        text: [
+          `🎬 <b>${escapeHtml(title)}</b> (<code>${idKey}</code>)`,
+          `📺 Latest Ep: <b>${latestEp}</b> • ⭐ ${media.averageScore || "?"}% • ${escapeHtml(media.format || "TV")}`,
+          ``,
+          `Reply with a <b>@channel</b> to subscribe it, or tap below:`,
+        ].join("\n"),
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: `▶ Watch Ep ${latestEp} on Ani3Lix`, url: `${siteUrl}/watch/${idKey}?ep=${latestEp}` }],
+            ...(process.env.TELEGRAM_CHANNEL_ID
+              ? [[{ text: "📣 Post Now to Main Channel", callback_data: `adm:tp:${idKey}:${process.env.TELEGRAM_CHANNEL_ID}`.slice(0, 64) }]]
+              : []),
+            [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
+          ],
+        },
+      });
+      return;
+    }
   } else if (data === "adm:ads") {
     view = "ads";
   } else if (data === "adm:toggleads") {
@@ -727,7 +829,7 @@ async function handleTelegramCallbackQuery(botToken, cb) {
       runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
     runtimeAdsOverride = !current;
     view = "ads";
-    toast = `Ads ${runtimeAdsOverride ? "ENABLED" : "PAUSED"}`;
+    note = `Ads switched to <b>${runtimeAdsOverride ? "🟢 ENABLED" : "🔴 PAUSED"}</b>.`;
   } else if (data === "adm:broadcast") {
     view = "broadcast";
   } else if (data === "adm:bc_stats") {
@@ -735,13 +837,21 @@ async function handleTelegramCallbackQuery(botToken, cb) {
       note = "⚠️ TELEGRAM_CHANNEL_ID is not set.";
     } else {
       const ok = await sendTelegramStatsBroadcast();
-      note = ok ? "✅ Live stats broadcast sent!" : "❌ Failed to send broadcast.";
-      toast = ok ? "Broadcast sent!" : "Failed";
+      note = ok ? "✅ Live stats posted to channel!" : "❌ Failed to send broadcast.";
     }
     view = "broadcast";
+  } else if (data === "adm:prompt_search") {
+    pendingAdminInputs.set(userId, { action: "search", expiresAt: Date.now() + 120_000 });
+    await tgCall(botToken, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: `🎬 <b>Search Anime</b>\n\nType any anime title (e.g. <code>Solo Leveling</code>) to preview, post, or subscribe it to a channel.`,
+      reply_markup: { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "adm:main" }]] },
+    });
+    return;
   } else if (data === "adm:prompt_watch") {
     pendingAdminInputs.set(userId, { action: "watch", expiresAt: Date.now() + 120_000 });
-    await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
     await tgCall(botToken, "editMessageText", {
       chat_id: chatId,
       message_id: messageId,
@@ -756,7 +866,6 @@ async function handleTelegramCallbackQuery(botToken, cb) {
       note = "⚠️ TELEGRAM_CHANNEL_ID is not set.";
     } else {
       pendingAdminInputs.set(userId, { action: "announce", expiresAt: Date.now() + 120_000 });
-      await tgCall(botToken, "answerCallbackQuery", { callback_query_id: cb.id });
       await tgCall(botToken, "editMessageText", {
         chat_id: chatId,
         message_id: messageId,
@@ -773,13 +882,8 @@ async function handleTelegramCallbackQuery(botToken, cb) {
     cache.clear();
     view = "system";
     note = `🧹 Cleared <b>${prev}</b> cached entries.`;
-    toast = `Cleared ${prev} entries`;
   }
 
-  await tgCall(botToken, "answerCallbackQuery", {
-    callback_query_id: cb.id,
-    ...(toast ? { text: toast } : {}),
-  });
   const payload = await buildAdminPanelView(view, note);
   await tgCall(botToken, "editMessageText", {
     chat_id: chatId,
@@ -818,9 +922,21 @@ async function handleTelegramAdminCommand(botToken, msg) {
 
   if (!admins.has(userId)) {
     if (msg.chat?.type === "private") {
+      const siteUrl = getPublicSiteUrl();
       await tgCall(botToken, "sendMessage", {
         chat_id: chatId,
-        text: "⛔ Unauthorized. Only configured bot admins can run commands.",
+        parse_mode: "HTML",
+        text: [
+          `✨ <b>Welcome to Ani3Lix!</b>`,
+          ``,
+          `Stream HD subbed &amp; dubbed anime with zero popups, AniSkip, and Cloud Sync.`,
+        ].join("\n"),
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "▶ Open Ani3Lix", url: siteUrl }],
+            [{ text: "🔥 Trending Now", callback_data: "pub:trending" }],
+          ],
+        },
       });
     }
     return;
@@ -829,6 +945,44 @@ async function handleTelegramAdminCommand(botToken, msg) {
   const pending = pendingAdminInputs.get(userId);
   if (pending && pending.expiresAt > Date.now() && !text.startsWith("/")) {
     pendingAdminInputs.delete(userId);
+    if (pending.action === "search") {
+      const matches = await searchAniListAnimeList(text);
+      if (!matches.length) {
+        await tgCall(botToken, "sendMessage", {
+          chat_id: chatId,
+          text: `❌ No anime found for "${text}".`,
+        });
+        return;
+      }
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        text: `🎬 <b>Search Results for "${escapeHtml(text)}"</b>\nTap an anime below:`,
+        reply_markup: {
+          inline_keyboard: [
+            ...matches.map((m) => [
+              {
+                text: `${m.title?.english || m.title?.romaji} (${m.format || "TV"} · ${m.averageScore || "?"}%)`,
+                callback_data: `adm:pick:${m.id}`,
+              },
+            ]),
+            [{ text: "⬅️ Main Menu", callback_data: "adm:main" }],
+          ],
+        },
+      });
+      return;
+    }
+    if (pending.action === "subscribe_id" && pending.animeId) {
+      const res = await subscribeAnimeToChannel(pending.animeId, text.split(/\s+/)[0]);
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        text: res.ok
+          ? `✅ Subscribed <code>${escapeHtml(res.targetChannel)}</code> to <b>${escapeHtml(res.title)}</b> (Ep ${res.latestEp}).`
+          : `❌ ${escapeHtml(res.error)}`,
+      });
+      return;
+    }
     if (pending.action === "watch") {
       const parts = text.split(/\s+/);
       if (parts.length < 2) {

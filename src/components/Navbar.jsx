@@ -197,7 +197,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               )}
 
               {openDropdown && (
-                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl glass-menu">
+                <div className="fixed left-3 right-3 top-16 sm:absolute sm:left-0 sm:right-0 sm:top-full sm:mt-2 overflow-hidden rounded-2xl glass-menu shadow-2xl z-50">
                   {query.trim().length < 2 ? (
                     <div className="p-3.5 space-y-3">
                       {recentSearches.length > 0 && (

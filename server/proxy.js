@@ -283,13 +283,24 @@ async function fetchAniListAnimeForAutopost(idOrQuery) {
   return j?.data?.Media || null;
 }
 
+function normalizeTelegramChannel(ch) {
+  let s = String(ch || "").trim();
+  const tmeMatch = s.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,})/i);
+  if (tmeMatch) s = `@${tmeMatch[1]}`;
+  if (s && !s.startsWith("@") && !/^-?\d+$/.test(s)) {
+    s = `@${s}`;
+  }
+  return s;
+}
+
 async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, buttonText, buttonUrl) {
+  const targetChatId = normalizeTelegramChannel(channelId);
   const reply_markup = {
     inline_keyboard: [[{ text: buttonText, url: buttonUrl }]],
   };
   if (photoUrl && /^https?:\/\//i.test(photoUrl)) {
     const res = await tgCall(botToken, "sendPhoto", {
-      chat_id: channelId,
+      chat_id: targetChatId,
       photo: photoUrl,
       caption,
       parse_mode: "HTML",
@@ -298,7 +309,7 @@ async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, butt
     if (res?.ok) return res;
   }
   return tgCall(botToken, "sendMessage", {
-    chat_id: channelId,
+    chat_id: targetChatId,
     text: caption,
     parse_mode: "HTML",
     disable_web_page_preview: false,
@@ -416,7 +427,8 @@ async function runTelegramAutopostCheck() {
 
 const pendingAdminInputs = new Map();
 
-async function subscribeAnimeToChannel(queryOrId, targetChannel) {
+async function subscribeAnimeToChannel(queryOrId, rawChannel) {
+  const targetChannel = normalizeTelegramChannel(rawChannel);
   const media = await fetchAniListAnimeForAutopost(queryOrId);
   if (!media) return { ok: false, error: `Could not find anime matching "${queryOrId}".` };
   const rules = await getAutopostRules();

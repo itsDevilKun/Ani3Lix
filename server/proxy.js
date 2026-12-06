@@ -307,16 +307,31 @@ function normalizeTelegramChannel(ch) {
   return s;
 }
 
+async function fetchAniZipEpisodeTitle(animeId, epNumber) {
+  const key = `anizip:${animeId}`;
+  let data = await getCachedPersistent(key, 60 * 60_000);
+  if (!data) {
+    try {
+      const r = await fetch(`https://api.ani.zip/mappings?anilist_id=${animeId}`, {
+        signal: AbortSignal.timeout(2500),
+      });
+      if (r.ok) {
+        data = await r.json();
+        setCached(key, data, 60 * 60_000);
+      }
+    } catch {
+      return "";
+    }
+  }
+  const ep = data?.episodes?.[String(epNumber)];
+  const raw = ep?.title?.en || ep?.title?.["x-jat"] || "";
+  return raw && !/^episode\s+\d+$/i.test(raw.trim()) ? raw.trim() : "";
+}
+
 async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, buttonText, buttonUrl) {
   const targetChatId = normalizeTelegramChannel(channelId);
-  const siteUrl = getPublicSiteUrl();
   const reply_markup = {
-    inline_keyboard: [
-      [
-        { text: buttonText, url: buttonUrl },
-        { text: "🌐 Ani3Lix", url: siteUrl },
-      ],
-    ],
+    inline_keyboard: [[{ text: buttonText, url: buttonUrl }]],
   };
   if (photoUrl && /^https?:\/\//i.test(photoUrl)) {
     const res = await tgCall(botToken, "sendPhoto", {
@@ -340,24 +355,14 @@ async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, butt
 async function postAnimeEpisodeToChannel(botToken, channelId, media, epNumber) {
   const siteUrl = getPublicSiteUrl();
   const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
-  const cleanDesc = String(media.description || "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 150);
-  const metaParts = [
-    media.averageScore ? `⭐ ${media.averageScore}%` : "",
-    Array.isArray(media.genres) && media.genres.length ? media.genres.slice(0, 3).join(" · ") : "",
-    media.format || "TV",
-  ].filter(Boolean);
+  const epTitle = await fetchAniZipEpisodeTitle(media.id, epNumber);
   const caption = [
-    `✨ <b>${escapeHtml(title)} — Episode ${epNumber} is OUT!</b>`,
+    `<b>${escapeHtml(title)} — Episode ${epNumber}</b>`,
+    epTitle ? `<i>"${escapeHtml(epTitle)}"</i>` : "",
     ``,
-    cleanDesc ? `<i>"${escapeHtml(cleanDesc)}${cleanDesc.length >= 150 ? "..." : ""}"</i>\n` : "",
-    metaParts.length ? `📌 ${escapeHtml(metaParts.join("  •  "))}` : "",
-    `▶ Stream now in crisp HD (Sub &amp; Dub) — zero popups.`,
+    `🎙 <b>Audio:</b> Sub &amp; Dub · 1080p HD`,
   ]
-    .filter(Boolean)
+    .filter((line, idx) => line !== "" || idx === 2)
     .join("\n");
   const photo = media.coverImage?.extraLarge || media.coverImage?.large || media.bannerImage || "";
   return sendChannelPhotoPost(
@@ -375,12 +380,8 @@ async function postSequelToChannel(botToken, channelId, parentTitle, sequelNode)
   const seqTitle = sequelNode.title?.english || sequelNode.title?.romaji || `Anime #${sequelNode.id}`;
   const statusLabel = String(sequelNode.status || "ANNOUNCED").replace(/_/g, " ");
   const caption = [
-    `🚨 <b>New Sequel Alert!</b>`,
-    ``,
-    `🎬 <b>${escapeHtml(seqTitle)}</b>`,
-    `Sequel to <b>${escapeHtml(parentTitle)}</b> is now <i>${escapeHtml(statusLabel)}</i> (${escapeHtml(sequelNode.format || "TV")})!`,
-    ``,
-    `🔔 Bookmark &amp; stream it first on <b>Ani3Lix</b>.`,
+    `🚨 <b>New Sequel: ${escapeHtml(seqTitle)}</b>`,
+    `Sequel to <b>${escapeHtml(parentTitle)}</b> · ${escapeHtml(statusLabel)} (${escapeHtml(sequelNode.format || "TV")})`,
   ].join("\n");
   const photo = sequelNode.coverImage?.extraLarge || sequelNode.coverImage?.large || "";
   return sendChannelPhotoPost(

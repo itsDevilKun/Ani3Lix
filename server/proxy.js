@@ -394,12 +394,48 @@ async function postSequelToChannel(botToken, channelId, parentTitle, sequelNode)
   );
 }
 
+let mainFeedEnabledMem = true;
+
+async function isMainFeedEnabled() {
+  if (!process.env.TELEGRAM_CHANNEL_ID) return false;
+  if (CLOUD_ENABLED) {
+    const val = await redisCmd(["GET", "ani3lix:tg:main_feed"]);
+    if (val === "0" || val === "false") return false;
+    if (val === "1" || val === "true") return true;
+  }
+  return mainFeedEnabledMem;
+}
+
+async function setMainFeedEnabled(enabled) {
+  mainFeedEnabledMem = Boolean(enabled);
+  if (CLOUD_ENABLED) {
+    await redisCmd(["SET", "ani3lix:tg:main_feed", enabled ? "1" : "0"]);
+  }
+}
+
+async function fetchRecentlyAiredEpisodes() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const query = `query ($from: Int, $to: Int) { Page(page: 1, perPage: 25) { airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) { episode airingAt media { id type isAdult format status episodes averageScore title { english romaji } coverImage { extraLarge large } bannerImage relations { edges { relationType node { id type status format title { english romaji } coverImage { extraLarge large } } } } } } } }`;
+  try {
+    const r = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: { from: nowSec - 3600, to: nowSec } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => null);
+    return j?.data?.Page?.airingSchedules || [];
+  } catch {
+    return [];
+  }
+}
+
 async function runTelegramAutopostCheck() {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) return { checked: 0, posted: 0 };
   const rules = await getAutopostRules();
   const entries = Object.entries(rules);
-  if (entries.length === 0) return { checked: 0, posted: 0 };
 
   let posted = 0;
   for (const [animeId, rule] of entries) {
@@ -449,6 +485,52 @@ async function runTelegramAutopostCheck() {
       console.error(`[telegram autopost] error for ${animeId}:`, err.message);
     }
   }
+
+  // Fallback: unsubscribed airing anime automatically post to main Ani3Lix channel
+  const mainChannel = process.env.TELEGRAM_CHANNEL_ID;
+  if (mainChannel && (await isMainFeedEnabled())) {
+    const schedules = await fetchRecentlyAiredEpisodes();
+    let mainPosted = 0;
+    for (const slot of schedules) {
+      if (mainPosted >= 5) break;
+      const m = slot?.media;
+      const ep = Number(slot?.episode) || 0;
+      if (!m?.id || !ep || m.type !== "ANIME" || m.isAdult) continue;
+      const idKey = String(m.id);
+      if (rules[idKey]?.channels?.length > 0) continue; // Dedicated channel handles this anime
+
+      const prevEp = await getPostedEp(mainChannel, idKey);
+      if (ep > prevEp) {
+        const res = await postAnimeEpisodeToChannel(botToken, mainChannel, m, ep);
+        if (res?.ok) {
+          await setPostedEp(mainChannel, idKey, ep);
+          posted++;
+          mainPosted++;
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
+
+      const sequelEdges = (m.relations?.edges || []).filter(
+        (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
+      );
+      const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
+      const known = await getKnownSequels(idKey);
+      if (known === null) {
+        await setKnownSequels(idKey, currentSequelIds);
+      } else {
+        const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
+        if (newSequels.length > 0) {
+          const title = m.title?.english || m.title?.romaji || `Anime #${idKey}`;
+          for (const edge of newSequels) {
+            const res = await postSequelToChannel(botToken, mainChannel, title, edge.node);
+            if (res?.ok) posted++;
+          }
+          await setKnownSequels(idKey, currentSequelIds);
+        }
+      }
+    }
+  }
+
   return { checked: entries.length, posted };
 }
 
@@ -536,6 +618,7 @@ async function buildAdminPanelView(view = "main", note = "") {
   }
 
   if (view === "autopost") {
+    const mainFeedOn = await isMainFeedEnabled();
     const listLines = ruleEntries.slice(0, 12).map(([id, r]) => {
       const chs = (r.channels || []).map((c) => escapeHtml(normalizeTelegramChannel(c))).join(", ");
       return `• <b>${escapeHtml(r.title || id)}</b> → ${chs}`;
@@ -545,8 +628,15 @@ async function buildAdminPanelView(view = "main", note = "") {
         `📡 <b>Channel Autoposter</b>`,
         divider,
         `Auto-posts new episodes &amp; sequels every 10m.`,
+        `🌐 <b>Main Channel Fallback:</b> ${
+          process.env.TELEGRAM_CHANNEL_ID
+            ? mainFeedOn
+              ? "🟢 ON (unsubscribed anime post to main)"
+              : "🔴 OFF"
+            : "⚪ Set TELEGRAM_CHANNEL_ID"
+        }`,
         ``,
-        listLines.length ? listLines.join("\n") : "<i>No channels subscribed yet. Tap ➕ Subscribe to start!</i>",
+        listLines.length ? listLines.join("\n") : "<i>No dedicated channels yet. Tap ➕ Subscribe to add one!</i>",
         footerNote ? footerNote.trimStart() : "",
       ]
         .filter(Boolean)
@@ -561,6 +651,9 @@ async function buildAdminPanelView(view = "main", note = "") {
             { text: "🧪 Send Test Post", callback_data: "adm:ap_test_menu" },
             { text: "🗑️ Remove", callback_data: "adm:ap_unwatch_menu" },
           ],
+          ...(process.env.TELEGRAM_CHANNEL_ID
+            ? [[{ text: mainFeedOn ? "🌐 Main Feed: ON" : "🌐 Main Feed: OFF", callback_data: "adm:toggle_mainfeed" }]]
+            : []),
           [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
       },
@@ -745,6 +838,11 @@ async function handleTelegramCallbackQuery(botToken, cb) {
     note = `🆔 Your Admin User ID: <code>${userId}</code>`;
   } else if (data === "adm:autopost") {
     view = "autopost";
+  } else if (data === "adm:toggle_mainfeed") {
+    const cur = await isMainFeedEnabled();
+    await setMainFeedEnabled(!cur);
+    view = "autopost";
+    note = `🌐 Main Channel Fallback is now <b>${!cur ? "🟢 ON" : "🔴 OFF"}</b>.`;
   } else if (data === "adm:ap_unwatch_menu") {
     view = "ap_unwatch_menu";
   } else if (data === "adm:ap_test_menu") {

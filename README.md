@@ -108,7 +108,7 @@ Unified Server (server/proxy.js)
 | `AD_HEAD_SCRIPT` | — | Global `<script>` tag or URL (e.g. Social Bar) |
 | `SUPPORT_URL` | — | Optional Ko-fi / Buy Me a Coffee / PayPal / Telegram URL |
 | `TELEGRAM_BOT_TOKEN` | — | Bot token from `@BotFather` for 3-hour live user count broadcasts & admin bot |
-| `TELEGRAM_CHANNEL_ID` | — | Telegram channel (`@channel` or `-100...`) where bot is Admin |
+| `TELEGRAM_CHANNEL_ID` | — | Main Telegram channel (`@channel` or `-100...`) for 3h status broadcasts & automatic fallback episode/sequel posts for anime without a dedicated channel |
 | `TELEGRAM_ADMIN_IDS` | — | Comma-separated Telegram user IDs allowed to open the inline admin control panel (`/start`, `/menu`, `/admin`) and run admin commands (`/broadcast`, `/announce`, `/stats`, `/toggleads`, `/clearcache`, plus multi-channel autoposter `/watch`, `/unwatch`, `/watchers`, `/testpost`, `/checkupdates`) |
 | `PUBLIC_SITE_URL` | `https://ani3lix.up.railway.app/` | Link included in Telegram status broadcasts |
 | `TELEGRAM_CHANNEL_URL` | — | Optional invite link (`https://t.me/...`) shown in Settings → About |

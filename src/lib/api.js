@@ -14,6 +14,7 @@ export const PROVIDER_META = {
   animeonsen: { label: "AnimeOnsen", badge: "Sub + Subs" },
   anipm: { label: "Ani.pm", badge: "Soft / Hard" },
   animeheaven: { label: "AnimeHeaven", badge: "Multi" },
+  mmani: { label: "MMani", badge: "HD / Donghua" },
 };
 
 export function pickTitle(titleObj) {
@@ -83,17 +84,17 @@ export async function fetchMappings(id) {
   return res.json();
 }
 
-export const FAST_PROVIDERS = ["reanime", "anihq", "pahenime", "anizone"];
+export const FAST_PROVIDERS = ["reanime", "anikoto", "kaa", "animegg", "anihq"];
 export const REST_PROVIDERS = [
-  "aniwaves",
-  "anikoto",
-  "animegg",
-  "animenosub",
-  "kaa",
-  "animedunya",
-  "animeonsen",
   "anipm",
   "animeheaven",
+  "mmani",
+  "pahenime",
+  "anizone",
+  "aniwaves",
+  "animenosub",
+  "animeonsen",
+  "animedunya",
 ];
 
 export async function fetchUpdates() {

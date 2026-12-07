@@ -107,6 +107,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
   const [mappings, setMappings] = useState(null);
   const [providersMap, setProvidersMap] = useState({});
   const [epLoading, setEpLoading] = useState(true);
+  const [restLoading, setRestLoading] = useState(true);
   const [epError, setEpError] = useState(null);
 
   const initialPlayerPrefs = useMemo(() => getPlayerPrefs(), []);
@@ -197,6 +198,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     setWatchData(null);
     setWatchError(null);
     setEpLoading(true);
+    setRestLoading(true);
     setEpError(null);
     setBookmarked(isInWatchlist(animeId));
     setListStatus(getWatchlistStatus(animeId) || "watching");
@@ -283,7 +285,12 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
             });
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setRestLoading(false);
+        });
+    } else {
+      setRestLoading(false);
     }
 
     return () => {
@@ -656,7 +663,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                   }
                 : null
             }
-            loading={watchLoading || (epLoading && !selectedEp)}
+            loading={watchLoading || ((epLoading || restLoading) && !selectedEp)}
             error={watchError}
           />
 
@@ -805,9 +812,10 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                   <Layers className="h-3.5 w-3.5 text-violet-500" />
                   Providers ({providerKeys.length})
                 </span>
-                {epLoading && (
+                {(epLoading || restLoading) && (
                   <span className="flex items-center gap-1">
-                    <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+                    <Loader2 className="h-3 w-3 animate-spin" />{" "}
+                    {providerKeys.length === 0 ? "Checking providers..." : "Loading more..."}
                   </span>
                 )}
               </div>
@@ -825,8 +833,17 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                     <RefreshCw className="h-3 w-3" /> Retry
                   </button>
                 </div>
-              ) : !epLoading && providerKeys.length === 0 ? (
-                <p className="text-xs text-zinc-400">No providers returned episodes for this title.</p>
+              ) : !epLoading && !restLoading && providerKeys.length === 0 ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-zinc-400">
+                  <span>No providers returned episodes for this title yet.</span>
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 font-semibold text-white hover:bg-white/15"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retry
+                  </button>
+                </div>
               ) : (
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
                   {providerKeys.map((key) => {

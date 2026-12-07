@@ -49,7 +49,14 @@ let peakDayKey = new Date().toISOString().slice(0, 10);
 const SERVER_START_MS = Date.now();
 
 function getClientIp(req) {
-  return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "anon";
+  const realIp = req.headers["cf-connecting-ip"] || req.headers["x-real-ip"];
+  if (typeof realIp === "string" && realIp.trim()) return realIp.trim();
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return req.socket?.remoteAddress || "anon";
 }
 
 function escapeHtml(str) {

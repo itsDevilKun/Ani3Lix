@@ -258,6 +258,38 @@ async function getKnownSequels(animeId) {
   return autopostSequelsMem.get(String(animeId)) || null;
 }
 
+let botSettingsMem = {
+  postStyle: "clean", // "clean" | "detailed" | "hype"
+  includeEpTitle: true,
+  sequelAlerts: true,
+  qualityLine: "Sub & Dub · 1080p HD",
+};
+
+async function getBotSettings() {
+  if (CLOUD_ENABLED) {
+    const raw = await redisCmd(["GET", "ani3lix:tg:settings"]);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          botSettingsMem = { ...botSettingsMem, ...parsed };
+        }
+      } catch {}
+    }
+  }
+  return botSettingsMem;
+}
+
+async function saveBotSettings(patch) {
+  const cur = await getBotSettings();
+  const next = { ...cur, ...patch };
+  botSettingsMem = next;
+  if (CLOUD_ENABLED) {
+    await redisCmd(["SET", "ani3lix:tg:settings", JSON.stringify(next)]);
+  }
+  return next;
+}
+
 async function setKnownSequels(animeId, ids) {
   const clean = [...new Set(ids.map(Number).filter(Boolean))];
   autopostSequelsMem.set(String(animeId), clean);
@@ -354,16 +386,34 @@ async function sendChannelPhotoPost(botToken, channelId, photoUrl, caption, butt
 
 async function postAnimeEpisodeToChannel(botToken, channelId, media, epNumber) {
   const siteUrl = getPublicSiteUrl();
+  const settings = await getBotSettings();
   const title = media.title?.english || media.title?.romaji || `Anime #${media.id}`;
-  const epTitle = await fetchAniZipEpisodeTitle(media.id, epNumber);
-  const caption = [
-    `<b>${escapeHtml(title)} — Episode ${epNumber}</b>`,
-    epTitle ? `<i>"${escapeHtml(epTitle)}"</i>` : "",
-    ``,
-    `🎙 <b>Audio:</b> Sub &amp; Dub · 1080p HD`,
-  ]
-    .filter((line, idx) => line !== "" || idx === 2)
-    .join("\n");
+  const epTitle = settings.includeEpTitle ? await fetchAniZipEpisodeTitle(media.id, epNumber) : "";
+  const lines = [];
+
+  if (settings.postStyle === "hype") {
+    lines.push(`🔥 <b>NEW EPISODE OUT NOW!</b>`);
+    lines.push(`🎬 <b>${escapeHtml(title)} — Episode ${epNumber}</b>`);
+  } else {
+    lines.push(`<b>${escapeHtml(title)} — Episode ${epNumber}</b>`);
+  }
+  if (epTitle) lines.push(`<i>"${escapeHtml(epTitle)}"</i>`);
+
+  if (settings.postStyle === "detailed") {
+    const meta = [
+      media.averageScore ? `⭐ ${media.averageScore}%` : "",
+      media.format || "TV",
+      Array.isArray(media.genres) && media.genres.length ? media.genres.slice(0, 3).join(", ") : "",
+    ].filter(Boolean);
+    if (meta.length) lines.push(escapeHtml(meta.join(" · ")));
+  }
+
+  if (settings.qualityLine && settings.qualityLine !== "Off") {
+    lines.push(``);
+    lines.push(`🎙 <b>Audio:</b> ${escapeHtml(settings.qualityLine)}`);
+  }
+
+  const caption = lines.join("\n");
   const photo = media.coverImage?.extraLarge || media.coverImage?.large || media.bannerImage || "";
   return sendChannelPhotoPost(
     botToken,
@@ -431,10 +481,60 @@ async function fetchRecentlyAiredEpisodes() {
   }
 }
 
+async function runMainFeedCheck(botToken, rules) {
+  const mainChannel = process.env.TELEGRAM_CHANNEL_ID;
+  if (!mainChannel || !botToken) return { scanned: 0, posted: 0 };
+  const settings = await getBotSettings();
+  const schedules = await fetchRecentlyAiredEpisodes();
+  let mainPosted = 0;
+
+  for (const slot of schedules) {
+    if (mainPosted >= 5) break;
+    const m = slot?.media;
+    const ep = Number(slot?.episode) || 0;
+    if (!m?.id || !ep || m.type !== "ANIME" || m.isAdult) continue;
+    const idKey = String(m.id);
+    if (rules[idKey]?.channels?.length > 0) continue;
+
+    const prevEp = await getPostedEp(mainChannel, idKey);
+    if (ep > prevEp) {
+      const res = await postAnimeEpisodeToChannel(botToken, mainChannel, m, ep);
+      if (res?.ok) {
+        await setPostedEp(mainChannel, idKey, ep);
+        mainPosted++;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+
+    if (settings.sequelAlerts) {
+      const sequelEdges = (m.relations?.edges || []).filter(
+        (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
+      );
+      const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
+      const known = await getKnownSequels(idKey);
+      if (known === null) {
+        await setKnownSequels(idKey, currentSequelIds);
+      } else {
+        const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
+        if (newSequels.length > 0) {
+          const title = m.title?.english || m.title?.romaji || `Anime #${idKey}`;
+          for (const edge of newSequels) {
+            const res = await postSequelToChannel(botToken, mainChannel, title, edge.node);
+            if (res?.ok) mainPosted++;
+          }
+          await setKnownSequels(idKey, currentSequelIds);
+        }
+      }
+    }
+  }
+  return { scanned: schedules.length, posted: mainPosted };
+}
+
 async function runTelegramAutopostCheck() {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) return { checked: 0, posted: 0 };
   const rules = await getAutopostRules();
+  const settings = await getBotSettings();
   const entries = Object.entries(rules);
 
   let posted = 0;
@@ -462,23 +562,25 @@ async function runTelegramAutopostCheck() {
         }
       }
 
-      const sequelEdges = (media.relations?.edges || []).filter(
-        (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
-      );
-      const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
-      const known = await getKnownSequels(animeId);
-      if (known === null) {
-        await setKnownSequels(animeId, currentSequelIds);
-      } else {
-        const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
-        if (newSequels.length > 0) {
-          for (const edge of newSequels) {
-            for (const ch of channels) {
-              const res = await postSequelToChannel(botToken, ch, title, edge.node);
-              if (res?.ok) posted++;
-            }
-          }
+      if (settings.sequelAlerts) {
+        const sequelEdges = (media.relations?.edges || []).filter(
+          (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
+        );
+        const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
+        const known = await getKnownSequels(animeId);
+        if (known === null) {
           await setKnownSequels(animeId, currentSequelIds);
+        } else {
+          const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
+          if (newSequels.length > 0) {
+            for (const edge of newSequels) {
+              for (const ch of channels) {
+                const res = await postSequelToChannel(botToken, ch, title, edge.node);
+                if (res?.ok) posted++;
+              }
+            }
+            await setKnownSequels(animeId, currentSequelIds);
+          }
         }
       }
     } catch (err) {
@@ -486,49 +588,9 @@ async function runTelegramAutopostCheck() {
     }
   }
 
-  // Fallback: unsubscribed airing anime automatically post to main Ani3Lix channel
-  const mainChannel = process.env.TELEGRAM_CHANNEL_ID;
-  if (mainChannel && (await isMainFeedEnabled())) {
-    const schedules = await fetchRecentlyAiredEpisodes();
-    let mainPosted = 0;
-    for (const slot of schedules) {
-      if (mainPosted >= 5) break;
-      const m = slot?.media;
-      const ep = Number(slot?.episode) || 0;
-      if (!m?.id || !ep || m.type !== "ANIME" || m.isAdult) continue;
-      const idKey = String(m.id);
-      if (rules[idKey]?.channels?.length > 0) continue; // Dedicated channel handles this anime
-
-      const prevEp = await getPostedEp(mainChannel, idKey);
-      if (ep > prevEp) {
-        const res = await postAnimeEpisodeToChannel(botToken, mainChannel, m, ep);
-        if (res?.ok) {
-          await setPostedEp(mainChannel, idKey, ep);
-          posted++;
-          mainPosted++;
-          await new Promise((r) => setTimeout(r, 600));
-        }
-      }
-
-      const sequelEdges = (m.relations?.edges || []).filter(
-        (e) => e?.relationType === "SEQUEL" && e?.node?.type === "ANIME" && e?.node?.id
-      );
-      const currentSequelIds = sequelEdges.map((e) => Number(e.node.id));
-      const known = await getKnownSequels(idKey);
-      if (known === null) {
-        await setKnownSequels(idKey, currentSequelIds);
-      } else {
-        const newSequels = sequelEdges.filter((e) => !known.includes(Number(e.node.id)));
-        if (newSequels.length > 0) {
-          const title = m.title?.english || m.title?.romaji || `Anime #${idKey}`;
-          for (const edge of newSequels) {
-            const res = await postSequelToChannel(botToken, mainChannel, title, edge.node);
-            if (res?.ok) posted++;
-          }
-          await setKnownSequels(idKey, currentSequelIds);
-        }
-      }
-    }
+  if (process.env.TELEGRAM_CHANNEL_ID && (await isMainFeedEnabled())) {
+    const mainRes = await runMainFeedCheck(botToken, rules);
+    posted += mainRes.posted;
   }
 
   return { checked: entries.length, posted };
@@ -652,9 +714,48 @@ async function buildAdminPanelView(view = "main", note = "") {
             { text: "🗑️ Remove", callback_data: "adm:ap_unwatch_menu" },
           ],
           ...(process.env.TELEGRAM_CHANNEL_ID
-            ? [[{ text: mainFeedOn ? "🌐 Main Feed: ON" : "🌐 Main Feed: OFF", callback_data: "adm:toggle_mainfeed" }]]
+            ? [
+                [
+                  { text: mainFeedOn ? "🌐 Main Feed: ON" : "🌐 Main Feed: OFF", callback_data: "adm:toggle_mainfeed" },
+                  { text: "🔄 Refresh Main Feed", callback_data: "adm:ap_refresh_main" },
+                ],
+              ]
             : []),
-          [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
+          [
+            { text: "🎨 Customise Bot", callback_data: "adm:customize" },
+            { text: "⬅️ Back to Menu", callback_data: "adm:main" },
+          ],
+        ],
+      },
+    };
+  }
+
+  if (view === "customize") {
+    const s = await getBotSettings();
+    const styleLabel = s.postStyle === "hype" ? "🔥 Hype" : s.postStyle === "detailed" ? "📋 Detailed" : "✨ Clean";
+    return {
+      text: [
+        `🎨 <b>Bot Customisation</b>`,
+        divider,
+        `• <b>Post Style:</b> ${styleLabel}`,
+        `• <b>AniZip Ep Title:</b> ${s.includeEpTitle ? "🟢 ON" : "🔴 OFF"}`,
+        `• <b>Sequel Alerts:</b> ${s.sequelAlerts ? "🟢 ON" : "🔴 OFF"}`,
+        `• <b>Audio/Quality Line:</b> ${escapeHtml(s.qualityLine)}${footerNote}`,
+      ].join("\n"),
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: `🎨 Style: ${styleLabel}`, callback_data: "adm:cfg_style" },
+            { text: `🏷️ Ep Title: ${s.includeEpTitle ? "ON" : "OFF"}`, callback_data: "adm:cfg_eptitle" },
+          ],
+          [
+            { text: `🚨 Sequels: ${s.sequelAlerts ? "ON" : "OFF"}`, callback_data: "adm:cfg_sequels" },
+            { text: `🎙️ Tag: ${s.qualityLine === "Off" ? "OFF" : "ON"}`, callback_data: "adm:cfg_quality" },
+          ],
+          [
+            { text: "📡 Autoposter", callback_data: "adm:autopost" },
+            { text: "⬅️ Back to Menu", callback_data: "adm:main" },
+          ],
         ],
       },
     };
@@ -771,7 +872,11 @@ async function buildAdminPanelView(view = "main", note = "") {
         ],
         [
           { text: adsOn ? "💰 Ads: ON" : "💰 Ads: OFF", callback_data: "adm:ads" },
+          { text: "🎨 Customise", callback_data: "adm:customize" },
+        ],
+        [
           { text: "⚡ System", callback_data: "adm:system" },
+          { text: "🆔 My Admin ID", callback_data: "adm:myid" },
         ],
       ],
     },
@@ -843,6 +948,44 @@ async function handleTelegramCallbackQuery(botToken, cb) {
     await setMainFeedEnabled(!cur);
     view = "autopost";
     note = `🌐 Main Channel Fallback is now <b>${!cur ? "🟢 ON" : "🔴 OFF"}</b>.`;
+  } else if (data === "adm:ap_refresh_main") {
+    if (!process.env.TELEGRAM_CHANNEL_ID) {
+      view = "autopost";
+      note = "⚠️ TELEGRAM_CHANNEL_ID is not set.";
+    } else {
+      await tgCall(botToken, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        parse_mode: "HTML",
+        text: "🔄 <b>Refreshing Main Channel Feed from AniList...</b>",
+      });
+      const rules = await getAutopostRules();
+      const res = await runMainFeedCheck(botToken, rules);
+      view = "autopost";
+      note = `🔄 Scanned <b>${res.scanned}</b> recent releases — posted <b>${res.posted}</b> new episode(s) to main channel.`;
+    }
+  } else if (data === "adm:customize") {
+    view = "customize";
+  } else if (data === "adm:cfg_style") {
+    const s = await getBotSettings();
+    const order = ["clean", "detailed", "hype"];
+    const nextStyle = order[(order.indexOf(s.postStyle) + 1) % order.length];
+    await saveBotSettings({ postStyle: nextStyle });
+    view = "customize";
+  } else if (data === "adm:cfg_eptitle") {
+    const s = await getBotSettings();
+    await saveBotSettings({ includeEpTitle: !s.includeEpTitle });
+    view = "customize";
+  } else if (data === "adm:cfg_sequels") {
+    const s = await getBotSettings();
+    await saveBotSettings({ sequelAlerts: !s.sequelAlerts });
+    view = "customize";
+  } else if (data === "adm:cfg_quality") {
+    const s = await getBotSettings();
+    const order = ["Sub & Dub · 1080p HD", "Sub & Dub", "Off"];
+    const nextTag = order[(order.indexOf(s.qualityLine) + 1) % order.length];
+    await saveBotSettings({ qualityLine: nextTag });
+    view = "customize";
   } else if (data === "adm:ap_unwatch_menu") {
     view = "ap_unwatch_menu";
   } else if (data === "adm:ap_test_menu") {

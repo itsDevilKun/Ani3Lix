@@ -287,9 +287,11 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                   No recent streams yet — start watching an episode to appear here!
                 </p>
               ) : (
-                pulseItems.map((item) => (
+                pulseItems.map((item) => {
+                  const isLive = Date.now() - Number(item.updatedAt || 0) < 30 * 60_000;
+                  return (
                   <button
-                    key={`${item.animeId}-${item.episodeNumber}`}
+                    key={`${item.animeId}-${item.episodeNumber}-${item.updatedAt}`}
                     type="button"
                     onClick={() => {
                       setOpen(false);
@@ -306,13 +308,18 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-white">{item.title}</p>
-                      <p className="text-[11px] text-zinc-400">
-                        {item.author} watching <span className="text-violet-300 font-semibold">Ep {item.episodeNumber}</span>
+                      <p className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                        {isLive && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />}
+                        <span className="truncate">
+                          {item.author} {isLive ? "watching" : "watched"}{" "}
+                          <span className="text-violet-300 font-semibold">Ep {item.episodeNumber}</span>
+                        </span>
                       </p>
                     </div>
                     <span className="text-[10px] text-zinc-500">{formatAgo(item.updatedAt)}</span>
                   </button>
-                ))
+                  );
+                })
               )}
             </div>
           )}

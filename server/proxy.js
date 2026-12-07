@@ -3107,15 +3107,20 @@ const server = http.createServer(async (req, res) => {
         const cached = getCached("community:pulse");
         if (cached) return sendJson(res, 200, { ...cached, activeUsers });
         const rawItems = await redisCmd(["LRANGE", pulseKey, 0, 29]);
+        const nowMs = Date.now();
+        const maxAgeMs = 6 * 3600_000;
         const seen = new Set();
         const items = [];
         for (const entry of parseRedisJsonList(rawItems)) {
-          if (!entry?.animeId || seen.has(entry.animeId)) continue;
-          seen.add(entry.animeId);
+          if (!entry?.animeId) continue;
+          if (entry.updatedAt && nowMs - Number(entry.updatedAt) > maxAgeMs) continue;
+          const dedupeKey = `${entry.animeId}:${entry.author || "Viewer"}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
           items.push(entry);
           if (items.length >= 12) break;
         }
-        setCached("community:pulse", { items }, 15_000);
+        setCached("community:pulse", { items }, 5_000);
         return sendJson(res, 200, { items, activeUsers });
       }
       if (req.method === "POST") {
@@ -3136,7 +3141,7 @@ const server = http.createServer(async (req, res) => {
         const verifiedUser = verifyAuthToken(req.headers.authorization);
         const author = verifiedUser
           ? `@${verifiedUser}`
-          : String(body?.author || "").trim().slice(0, 24) || "Someone";
+          : String(body?.author || "").trim().slice(0, 24) || "Viewer";
         const item = {
           animeId,
           title: String(body?.title || "Anime").slice(0, 80),
@@ -3147,6 +3152,7 @@ const server = http.createServer(async (req, res) => {
         };
         await redisCmd(["LPUSH", pulseKey, JSON.stringify(item)]);
         await redisCmd(["LTRIM", pulseKey, 0, 29]);
+        cache.delete("community:pulse");
         return sendJson(res, 200, { ok: true });
       }
     }

@@ -58,7 +58,8 @@ import {
 import { getCloudAuth } from "../lib/cloudSync";
 import { useSiteConfig } from "../lib/config";
 import { updatePageSeo } from "../lib/seo";
-import { pushEpisodeProgressToAniList } from "../lib/anilistSync";
+import { getAniListAuth, pushEpisodeProgressToAniList } from "../lib/anilistSync";
+import { getTelegramUser } from "../lib/telegram";
 import VideoPlayer from "../components/VideoPlayer";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
@@ -176,6 +177,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
 
   const lastSavedRef = useRef(0);
   const latestSecRef = useRef(0);
+  const pulseSentRef = useRef({ key: "", at: 0 });
   const syncedEpRef = useRef(null);
   const urlTimestamp = useMemo(() => {
     const t = Number(queryParams.get("t"));
@@ -471,6 +473,34 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     });
 
     const epKey = `${anime.id}:${selectedEp.number}`;
+    if (
+      siteConfig.cloudEnabled &&
+      time >= 3 &&
+      (pulseSentRef.current.key !== epKey || now - pulseSentRef.current.at > 180_000)
+    ) {
+      pulseSentRef.current = { key: epKey, at: now };
+      const token = getCloudAuth()?.token;
+      const localName = getLocalProfile()?.displayName;
+      const resolvedAuthor =
+        (localName && localName !== "Otaku Guest" ? localName : "") ||
+        getAniListAuth()?.viewer?.name ||
+        getTelegramUser()?.first_name ||
+        "Viewer";
+      const pulseHeaders = { "Content-Type": "application/json" };
+      if (token) pulseHeaders.Authorization = `Bearer ${token}`;
+      fetch("/api/pulse", {
+        method: "POST",
+        headers: pulseHeaders,
+        body: JSON.stringify({
+          animeId: anime.id,
+          title: pickTitle(anime.title),
+          coverImage: anime.coverImage?.large || "",
+          episodeNumber: selectedEp.number,
+          author: resolvedAuthor,
+        }),
+      }).catch(() => {});
+    }
+
     if (time >= 20 && syncedEpRef.current !== epKey) {
       syncedEpRef.current = epKey;
       setWatchedEps(markEpisodeWatched(anime.id, selectedEp.number));
@@ -486,20 +516,6 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
             format: anime.format,
             episodes: anime.episodes,
             averageScore: anime.averageScore,
-          }),
-        }).catch(() => {});
-        const token = getCloudAuth()?.token;
-        const pulseHeaders = { "Content-Type": "application/json" };
-        if (token) pulseHeaders.Authorization = `Bearer ${token}`;
-        fetch("/api/pulse", {
-          method: "POST",
-          headers: pulseHeaders,
-          body: JSON.stringify({
-            animeId: anime.id,
-            title: pickTitle(anime.title),
-            coverImage: anime.coverImage?.large || "",
-            episodeNumber: selectedEp.number,
-            author: getLocalProfile()?.displayName || getLocalProfile()?.name || "Viewer",
           }),
         }).catch(() => {});
       }

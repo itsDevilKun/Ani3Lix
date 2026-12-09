@@ -1,9 +1,31 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "1.4.0";
+export const APP_VERSION = "2.0.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.0.0",
+    date: "2026-12-09",
+    title: "Neon Cloud DB, Safer Community & Stream Reliability",
+    changes: [
+      { type: "Improved", text: "Upgraded cloud persistence to Neon PostgreSQL with in-memory caching for faster loads." },
+      { type: "Improved", text: "Sign-in is now required to post in Global Chat, Episode Comments, and Community Reviews." },
+      { type: "Improved", text: "Added mmani and promoted reliable stream providers to Stage 1 for faster episode loading." },
+      { type: "Added", text: "Full technical & AI SEO metadata, dynamic sitemap, and SSR Open Graph previews for shared episodes." },
+    ],
+  },
+  {
+    version: "1.5.0",
+    date: "2026-12-06",
+    title: "Mini Player, Live Pulse, Playlists & Touch Gestures",
+    changes: [
+      { type: "Added", text: "Floating Liquid Glass Mini Player that keeps playing while you browse." },
+      { type: "Added", text: "Mobile player swipe gestures (brightness, volume, seek) and AniSkip Auto-Skip Undo." },
+      { type: "Added", text: "Global Chat, Live Pulse watching activity, Episode Polls, and spoiler-masked Reviews." },
+      { type: "Added", text: "Custom Playlists in Profile/Watch and Release Alerts dropdown in the Navbar." },
+    ],
+  },
   {
     version: "1.4.0",
     date: "2026-11-29",

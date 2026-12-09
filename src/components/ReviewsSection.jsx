@@ -86,17 +86,26 @@ export default function ReviewsSection({ animeId, cloudEnabled }) {
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:text-white"
-        >
-          <MessageSquarePlus className="h-3.5 w-3.5 text-violet-300" />
-          {showForm ? "Cancel" : "Write Review"}
-        </button>
+        {getCloudAuth()?.token ? (
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:text-white"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5 text-violet-300" />
+            {showForm ? "Cancel" : "Write Review"}
+          </button>
+        ) : (
+          <a
+            href="/profile"
+            className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:text-white"
+          >
+            Sign in to Review
+          </a>
+        )}
       </div>
 
-      {showForm && (
+      {showForm && getCloudAuth()?.token && (
         <form onSubmit={handleSubmit} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-zinc-300">Your Score: {rating}/10</span>

@@ -2939,9 +2939,10 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "Comment must be 1-500 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
-        const author = verifiedUser
-          ? `@${verifiedUser}`
-          : String(body?.author || "").trim().slice(0, 28) || "Viewer";
+        if (!verifiedUser) {
+          return sendJson(res, 401, { error: "Sign in to post a comment" });
+        }
+        const author = `@${verifiedUser}`;
         const comment = {
           id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
           author,
@@ -3094,9 +3095,10 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "Message must be 1-300 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
-        const author = verifiedUser
-          ? `@${verifiedUser}`
-          : String(body?.author || "").trim().slice(0, 24) || "Viewer";
+        if (!verifiedUser) {
+          return sendJson(res, 401, { error: "Sign in to chat" });
+        }
+        const author = `@${verifiedUser}`;
         let animeTag = null;
         if (body?.animeTag && Number(body.animeTag.id) > 0) {
           animeTag = {
@@ -3159,9 +3161,10 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "Review must be 5-600 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
-        const author = verifiedUser
-          ? `@${verifiedUser}`
-          : String(body?.author || "").trim().slice(0, 24) || "Viewer";
+        if (!verifiedUser) {
+          return sendJson(res, 401, { error: "Sign in to chat" });
+        }
+        const author = `@${verifiedUser}`;
         const review = {
           id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
           author,

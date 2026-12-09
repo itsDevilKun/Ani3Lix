@@ -233,6 +233,21 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
 
               {/* Composer */}
               {cloudEnabled && (
+                !getCloudAuth()?.token ? (
+                  <div className="border-t border-white/10 p-3 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-zinc-400">Sign in to send messages</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        navigate("/profile");
+                      }}
+                      className="rounded-full glass-pill-active px-3 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Sign In
+                    </button>
+                  </div>
+                ) : (
                 <form onSubmit={handleSend} className="border-t border-white/10 p-3 space-y-2">
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {QUICK_CHIPS.map((chip) => (
@@ -278,6 +293,7 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                     </button>
                   </div>
                 </form>
+                )
               )}
             </>
           ) : (

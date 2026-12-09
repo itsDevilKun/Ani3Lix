@@ -228,6 +228,19 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
         <div key={`disqus-${threadKey}`} id="disqus_thread" ref={containerRef} className="min-h-[120px]" />
       ) : (
         <div className="space-y-4">
+          {mode === "cloud" && hasCloud && !cloudAuth?.token ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+              <span className="text-xs text-zinc-400">
+                Sign in to comment on Episode {epNum}
+              </span>
+              <a
+                href="/profile"
+                className="rounded-full glass-pill-active px-3.5 py-1 text-xs font-bold text-white"
+              >
+                Sign In
+              </a>
+            </div>
+          ) : (
           <form onSubmit={handleAddNote} className="flex flex-col sm:flex-row gap-2">
             {!cloudAuth?.user && (
               <input
@@ -255,6 +268,7 @@ export default function CommentsSection({ animeId, episodeNumber, animeTitle }) 
               <Send className="h-3.5 w-3.5" /> {posting ? "Posting..." : "Post"}
             </button>
           </form>
+          )}
 
           {postError && <p className="text-xs font-semibold text-rose-400">{postError}</p>}
 

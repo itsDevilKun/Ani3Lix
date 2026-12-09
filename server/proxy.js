@@ -7,8 +7,7 @@ import { fileURLToPath } from "node:url";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
-import { Redis } from "@upstash/redis";
-import { Ratelimit } from "@upstash/ratelimit";
+import { CLOUD_ENABLED, DB_BACKEND, initDatabase, redisCmd } from "./db.js";
 
 // Enable in-memory + disk caching in Anivexa-API by default unless explicitly disabled
 if (!process.env.CACHE_ENABLED) {
@@ -97,26 +96,8 @@ function recordSessionPing(req, sid) {
   return pruneAndCountActiveUsers();
 }
 
-// Distributed Upstash Ratelimit (with in-memory sliding-window fallback)
-const upstashLimiters = new Map();
+// In-memory sliding-window rate limiter (zero DB/Redis overhead on high-volume streams)
 const rateBuckets = new Map();
-
-function getUpstashLimiter(bucket, maxRequests, windowMs) {
-  if (!CLOUD_ENABLED) return null;
-  const cacheKey = `${bucket}:${maxRequests}:${windowMs}`;
-  let limiter = upstashLimiters.get(cacheKey);
-  if (!limiter) {
-    const windowSec = Math.max(1, Math.round(windowMs / 1000));
-    limiter = new Ratelimit({
-      redis: Redis.fromEnv(),
-      limiter: Ratelimit.slidingWindow(maxRequests, `${windowSec} s`),
-      prefix: `ani3lix:rl:${bucket}`,
-      ephemeralCache: new Map(),
-    });
-    upstashLimiters.set(cacheKey, limiter);
-  }
-  return limiter;
-}
 
 function checkMemoryRateLimit(bucket, ip, maxRequests, windowMs) {
   const now = Date.now();
@@ -136,17 +117,7 @@ function checkMemoryRateLimit(bucket, ip, maxRequests, windowMs) {
 }
 
 async function checkRateLimit(bucket, req, maxRequests, windowMs = 60_000) {
-  const ip = getClientIp(req);
-  const limiter = getUpstashLimiter(bucket, maxRequests, windowMs);
-  if (limiter) {
-    try {
-      const { success } = await limiter.limit(ip);
-      return success;
-    } catch {
-      // Fall back to local memory limiter if Redis is temporarily unavailable
-    }
-  }
-  return checkMemoryRateLimit(bucket, ip, maxRequests, windowMs);
+  return checkMemoryRateLimit(bucket, getClientIp(req), maxRequests, windowMs);
 }
 
 async function sendTelegramStatsBroadcast() {
@@ -212,24 +183,29 @@ function getPublicSiteUrl() {
   return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, "") : "https://ani3lix.up.railway.app";
 }
 
+let autopostRulesLoaded = false;
+let botSettingsLoaded = false;
+let mainFeedLoaded = false;
+
 async function getAutopostRules() {
-  if (CLOUD_ENABLED) {
+  if (!autopostRulesLoaded && CLOUD_ENABLED) {
     const raw = await redisCmd(["GET", "ani3lix:tg:watchers"]);
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
           autopostRulesMem = parsed;
-          return parsed;
         }
       } catch {}
     }
+    autopostRulesLoaded = true;
   }
   return autopostRulesMem;
 }
 
 async function saveAutopostRules(rules) {
   autopostRulesMem = rules;
+  autopostRulesLoaded = true;
   if (CLOUD_ENABLED) {
     await redisCmd(["SET", "ani3lix:tg:watchers", JSON.stringify(rules)]);
   }
@@ -237,11 +213,16 @@ async function saveAutopostRules(rules) {
 
 async function getPostedEp(channelId, animeId) {
   const key = `${channelId}:${animeId}`;
+  if (autopostPostedEpMem.has(key)) {
+    return autopostPostedEpMem.get(key) || 0;
+  }
   if (CLOUD_ENABLED) {
     const val = await redisCmd(["GET", `ani3lix:tg:posted:${key}`]);
-    if (val !== null && val !== undefined) return Number(val) || 0;
+    const ep = val !== null && val !== undefined ? Number(val) || 0 : 0;
+    autopostPostedEpMem.set(key, ep);
+    return ep;
   }
-  return autopostPostedEpMem.get(key) || 0;
+  return 0;
 }
 
 async function setPostedEp(channelId, animeId, ep) {
@@ -253,16 +234,25 @@ async function setPostedEp(channelId, animeId, ep) {
 }
 
 async function getKnownSequels(animeId) {
+  const k = String(animeId);
+  if (autopostSequelsMem.has(k)) {
+    return autopostSequelsMem.get(k);
+  }
   if (CLOUD_ENABLED) {
     const raw = await redisCmd(["GET", `ani3lix:tg:sequels:${animeId}`]);
     if (raw) {
       try {
         const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) return arr.map(Number);
+        if (Array.isArray(arr)) {
+          const ids = arr.map(Number);
+          autopostSequelsMem.set(k, ids);
+          return ids;
+        }
       } catch {}
     }
+    autopostSequelsMem.set(k, null);
   }
-  return autopostSequelsMem.get(String(animeId)) || null;
+  return null;
 }
 
 let botSettingsMem = {
@@ -273,7 +263,7 @@ let botSettingsMem = {
 };
 
 async function getBotSettings() {
-  if (CLOUD_ENABLED) {
+  if (!botSettingsLoaded && CLOUD_ENABLED) {
     const raw = await redisCmd(["GET", "ani3lix:tg:settings"]);
     if (raw) {
       try {
@@ -283,6 +273,7 @@ async function getBotSettings() {
         }
       } catch {}
     }
+    botSettingsLoaded = true;
   }
   return botSettingsMem;
 }
@@ -291,6 +282,7 @@ async function saveBotSettings(patch) {
   const cur = await getBotSettings();
   const next = { ...cur, ...patch };
   botSettingsMem = next;
+  botSettingsLoaded = true;
   if (CLOUD_ENABLED) {
     await redisCmd(["SET", "ani3lix:tg:settings", JSON.stringify(next)]);
   }
@@ -455,16 +447,18 @@ let mainFeedEnabledMem = true;
 
 async function isMainFeedEnabled() {
   if (!process.env.TELEGRAM_CHANNEL_ID) return false;
-  if (CLOUD_ENABLED) {
+  if (!mainFeedLoaded && CLOUD_ENABLED) {
     const val = await redisCmd(["GET", "ani3lix:tg:main_feed"]);
-    if (val === "0" || val === "false") return false;
-    if (val === "1" || val === "true") return true;
+    if (val === "0" || val === "false") mainFeedEnabledMem = false;
+    else if (val === "1" || val === "true") mainFeedEnabledMem = true;
+    mainFeedLoaded = true;
   }
   return mainFeedEnabledMem;
 }
 
 async function setMainFeedEnabled(enabled) {
   mainFeedEnabledMem = Boolean(enabled);
+  mainFeedLoaded = true;
   if (CLOUD_ENABLED) {
     await redisCmd(["SET", "ani3lix:tg:main_feed", enabled ? "1" : "0"]);
   }
@@ -847,7 +841,7 @@ async function buildAdminPanelView(view = "main", note = "") {
         `⚡ <b>System &amp; Cache</b>`,
         divider,
         `• <b>Memory Cache:</b> ${cache.size} entries`,
-        `• <b>Upstash Redis:</b> ${CLOUD_ENABLED ? "🟢 Connected" : "🔴 Not configured"}${footerNote}`,
+        `• <b>Cloud DB:</b> ${CLOUD_ENABLED ? `🟢 Connected (${DB_BACKEND === "neon" ? "Neon PostgreSQL" : "Upstash Redis"})` : "🔴 Not configured"}${footerNote}`,
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [
@@ -1506,37 +1500,19 @@ function startTelegramBotPolling() {
   poll();
 }
 
-// Upstash Redis REST (persistent API cache + free cloud user accounts/sync)
-const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/+$/, "");
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || "";
-const CLOUD_ENABLED = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
+// Auth signing secret derived from configured DB secret (or ephemeral fallback)
+const AUTH_SECRET_SEED =
+  process.env.DATABASE_URL ||
+  process.env.NEON_DATABASE_URL ||
+  process.env.UPSTASH_REDIS_REST_TOKEN ||
+  "";
 const AUTH_SECRET =
   process.env.AUTH_SECRET ||
-  (UPSTASH_TOKEN
-    ? createHmac("sha256", "ani3lix-auth-v1").update(UPSTASH_TOKEN).digest("hex")
+  (AUTH_SECRET_SEED
+    ? createHmac("sha256", "ani3lix-auth-v1").update(AUTH_SECRET_SEED).digest("hex")
     : randomBytes(32).toString("hex"));
 
-async function redisCmd(command) {
-  if (!CLOUD_ENABLED) return null;
-  try {
-    const res = await fetch(UPSTASH_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${UPSTASH_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!res.ok) return null;
-    const json = await res.json().catch(() => null);
-    return json?.result ?? null;
-  } catch {
-    return null;
-  }
-}
-
-// In-memory + Upstash Redis TTL cache for AniList/AniZip/AniSkip responses
+// In-memory TTL cache for AniList/AniZip/AniSkip & hot community reads (zero DB writes)
 const cache = new Map();
 function getCached(key) {
   const hit = cache.get(key);
@@ -1547,29 +1523,15 @@ function getCached(key) {
   }
   return hit.data;
 }
-async function getCachedPersistent(key, ttlMs = 10 * 60_000) {
-  const mem = getCached(key);
-  if (mem) return mem;
-  if (!CLOUD_ENABLED) return null;
-  const raw = await redisCmd(["GET", `ani3lix:cache:${key}`]);
-  if (!raw || typeof raw !== "string") return null;
-  try {
-    const data = JSON.parse(raw);
-    cache.set(key, { data, expiresAt: Date.now() + ttlMs });
-    return data;
-  } catch {
-    return null;
-  }
+async function getCachedPersistent(key) {
+  return getCached(key);
 }
 function setCached(key, data, ttlMs) {
-  if (cache.size > 300) {
+  if (cache.size > 1500) {
     const oldest = cache.keys().next().value;
     cache.delete(oldest);
   }
   cache.set(key, { data, expiresAt: Date.now() + ttlMs });
-  if (CLOUD_ENABLED && ttlMs > 0) {
-    redisCmd(["SET", `ani3lix:cache:${key}`, JSON.stringify(data), "PX", Math.ceil(ttlMs)]).catch(() => {});
-  }
 }
 
 function hashPassword(password) {
@@ -3104,13 +3066,18 @@ const server = http.createServer(async (req, res) => {
         if (!CLOUD_ENABLED) {
           return sendJson(res, 200, { messages: [], activeUsers, cloudEnabled: false });
         }
+        const cached = getCached("community:chat");
+        if (cached) {
+          return sendJson(res, 200, { messages: cached, activeUsers, cloudEnabled: true });
+        }
         const rawItems = await redisCmd(["LRANGE", chatKey, 0, 59]);
         const messages = parseRedisJsonList(rawItems).reverse();
+        setCached("community:chat", messages, 30_000);
         return sendJson(res, 200, { messages, activeUsers, cloudEnabled: true });
       }
       if (req.method === "POST") {
         if (!CLOUD_ENABLED) {
-          return sendJson(res, 503, { error: "Global chat requires Upstash Redis" });
+          return sendJson(res, 503, { error: "Global chat requires Cloud DB (DATABASE_URL or Upstash)" });
         }
         if (!(await checkRateLimit("chat", req, 20, 60_000))) {
           return sendJson(res, 429, { error: "Sending too fast — wait a moment" });
@@ -3148,6 +3115,7 @@ const server = http.createServer(async (req, res) => {
         };
         await redisCmd(["LPUSH", chatKey, JSON.stringify(msg)]);
         await redisCmd(["LTRIM", chatKey, 0, 79]);
+        cache.delete("community:chat");
         return sendJson(res, 201, { message: msg });
       }
     }
@@ -3478,8 +3446,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `Ani3Lix Web Server → http://0.0.0.0:${PORT} (Engine: ${ANIVEXA_API_URL ? "external" : "embedded in-process"})`
+    `Ani3Lix Web Server → http://0.0.0.0:${PORT} (Engine: ${ANIVEXA_API_URL ? "external" : "embedded in-process"}, DB: ${DB_BACKEND})`
   );
+  initDatabase().catch((err) => {
+    console.warn("[db] Init failed:", err?.message || err);
+  });
   if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
     console.log("Telegram 3-hour active-user broadcast enabled.");
     setInterval(sendTelegramStatsBroadcast, 3 * 3600_000);

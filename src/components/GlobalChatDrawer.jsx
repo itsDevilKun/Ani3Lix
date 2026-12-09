@@ -64,11 +64,11 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
     if (!open) return;
     if (tab === "chat") {
       loadChat();
-      const t = setInterval(loadChat, 4000);
+      const t = setInterval(loadChat, 6000);
       return () => clearInterval(t);
     }
     loadPulse();
-    const t = setInterval(loadPulse, 10000);
+    const t = setInterval(loadPulse, 25000);
     return () => clearInterval(t);
   }, [open, tab]);
 

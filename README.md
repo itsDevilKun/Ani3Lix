@@ -92,8 +92,9 @@ Unified Server (server/proxy.js)
 | Variable | Default | Description |
 |---|---|---|
 | `CACHE_ENABLED` | `true` | Enables Anivexa-API in-memory & disk caching |
-| `UPSTASH_REDIS_REST_URL` | — | Free Upstash Redis URL for persistent cache across deploys & Cloud Accounts |
-| `UPSTASH_REDIS_REST_TOKEN` | — | Free Upstash Redis token |
+| `DATABASE_URL` | — | **Recommended:** Neon PostgreSQL connection string for Cloud Accounts, Chat, Live Pulse, Reviews, Polls & Telegram Bot state (auto-creates tables & migrates existing Upstash keys on first boot if `UPSTASH_*` vars are still set) |
+| `UPSTASH_REDIS_REST_URL` | — | Legacy/fallback Upstash Redis REST URL (also used as one-time migration source when `DATABASE_URL` is first added) |
+| `UPSTASH_REDIS_REST_TOKEN` | — | Legacy/fallback Upstash Redis token |
 | `AUTH_SECRET` | *(auto)* | Optional HMAC secret for signing Cloud Account session tokens |
 | `ANILIST_CLIENT_ID` | — | AniList OAuth Client ID for 1-click user login & sync |
 | `GISCUS_REPO` | — | GitHub repo (`owner/repo`) for Giscus episode comments |

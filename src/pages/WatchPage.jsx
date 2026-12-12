@@ -149,6 +149,33 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     onCloseMiniPlayer?.();
   }, [animeId]);
 
+  // Desktop WatchPage hotkeys: N (Next), P (Prev), T (Theater), L (Lights Off)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "n" && hasNext) {
+        e.preventDefault();
+        setSelectedEp(currentEpisodes[epIndex + 1]);
+      } else if (key === "p" && hasPrev) {
+        e.preventDefault();
+        setSelectedEp(currentEpisodes[epIndex - 1]);
+      } else if (key === "t") {
+        e.preventDefault();
+        setTheaterMode((v) => !v);
+      } else if (key === "l") {
+        e.preventDefault();
+        setLightsOff((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasNext, hasPrev, epIndex, currentEpisodes]);
+
   useEffect(() => {
     if (!anime) return;
     const titleStr = pickTitle(anime.title);

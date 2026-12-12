@@ -134,6 +134,7 @@ export default function VideoPlayer({
   const [subColor, setSubColor] = useState(initialPrefs.subColor || "#ffffff");
   const [subBg, setSubBg] = useState(initialPrefs.subBg || "box");
   const [subOffset, setSubOffset] = useState(initialPrefs.subOffset || "normal");
+  const [subDelay, setSubDelay] = useState(0);
   const [seekSeconds] = useState(initialPrefs.seekSeconds || 10);
   const seekSecondsRef = useRef(seekSeconds);
   seekSecondsRef.current = seekSeconds;
@@ -790,8 +791,9 @@ export default function VideoPlayer({
 
             {/* Rendered HTML Subtitle Overlay */}
             {cues.length > 0 && (() => {
+              const subTime = currentTime - subDelay;
               const activeCues = cues.filter(
-                (c) => currentTime >= c.start && currentTime <= c.end
+                (c) => subTime >= c.start && subTime <= c.end
               );
               if (!activeCues.length) return null;
               const fontSizeClass =
@@ -1162,6 +1164,36 @@ export default function VideoPlayer({
                               {sz.label}
                             </button>
                           ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Subtitle Sync
+                        </p>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setSubDelay((d) => Math.max(-10, Number((d - 0.5).toFixed(1))))}
+                            className="rounded-full glass-pill px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:text-white"
+                          >
+                            -0.5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSubDelay(0)}
+                            title="Reset subtitle sync"
+                            className="flex-1 rounded-full glass-pill py-1 text-[11px] font-bold text-white"
+                          >
+                            {subDelay > 0 ? `+${subDelay.toFixed(1)}s` : `${subDelay.toFixed(1)}s`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSubDelay((d) => Math.min(10, Number((d + 0.5).toFixed(1))))}
+                            className="rounded-full glass-pill px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:text-white"
+                          >
+                            +0.5s
+                          </button>
                         </div>
                       </div>
 

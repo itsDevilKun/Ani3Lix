@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X } from "lucide-react";
+import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X, Play } from "lucide-react";
 import { fetchHome, pickTitle } from "../lib/api";
 import { getHistory, getWatchlist, removeHistoryItem } from "../lib/storage";
 import { useSiteConfig } from "../lib/config";
@@ -143,8 +143,55 @@ export default function HomePage({ navigate }) {
           return null;
         })();
 
+        const lastWatched = history[0]?.id ? history[0] : null;
+        const fmtSec = (sec) => {
+          const s = Math.max(0, Math.floor(sec || 0));
+          const m = Math.floor(s / 60);
+          const r = s % 60;
+          return `${m}:${String(r).padStart(2, "0")}`;
+        };
+
         return (
           <>
+            {lastWatched && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl glass-panel border border-white/15 px-3.5 py-2.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  {lastWatched.coverImage?.large || lastWatched.coverImage?.medium ? (
+                    <img
+                      src={lastWatched.coverImage.large || lastWatched.coverImage.medium}
+                      alt={pickTitle(lastWatched.title)}
+                      className="h-10 w-8 shrink-0 rounded-lg object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl glass-pill-active text-white">
+                      <Play className="h-4 w-4 fill-current" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
+                      Resume Watching · Ep {lastWatched.episodeNumber || 1}
+                      {lastWatched.progressSeconds > 5 ? ` · ${fmtSec(lastWatched.progressSeconds)}` : ""}
+                    </p>
+                    <p className="truncate text-xs sm:text-sm font-semibold text-white">
+                      {pickTitle(lastWatched.title)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/watch/${lastWatched.id}?ep=${lastWatched.episodeNumber || 1}&audio=${lastWatched.audio || "sub"}${
+                        lastWatched.progressSeconds > 5 ? `&t=${Math.floor(lastWatched.progressSeconds)}` : ""
+                      }`
+                    )
+                  }
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white"
+                >
+                  <Play className="h-3 w-3 fill-current" /> Resume
+                </button>
+              </div>
+            )}
             {newRelease && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl glass-panel border border-violet-400/30 px-4 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">

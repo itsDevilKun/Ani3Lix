@@ -166,12 +166,18 @@ async function sendTelegramStatsBroadcast() {
 let runtimeAdsOverride = null;
 
 async function tgCall(botToken, method, body) {
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return res.json().catch(() => null);
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(12_000),
+    });
+    return await res.json().catch(() => null);
+  } catch (err) {
+    console.warn(`[telegram] ${method} failed:`, err?.message || err);
+    return null;
+  }
 }
 
 let autopostRulesMem = {};
@@ -590,8 +596,12 @@ async function runTelegramAutopostCheck() {
   }
 
   if (process.env.TELEGRAM_CHANNEL_ID && (await isMainFeedEnabled())) {
-    const mainRes = await runMainFeedCheck(botToken, rules);
-    posted += mainRes.posted;
+    try {
+      const mainRes = await runMainFeedCheck(botToken, rules);
+      posted += mainRes.posted;
+    } catch (err) {
+      console.error("[telegram main feed] error:", err?.message || err);
+    }
   }
 
   return { checked: entries.length, posted };
@@ -2409,7 +2419,14 @@ async function handleStreamProxy(req, res, urlObj) {
     if (contentLength) headers["Content-Length"] = contentLength;
 
     res.writeHead(upstream.status, headers);
-    return Readable.fromWeb(upstream.body).pipe(res);
+    const nodeStream = Readable.fromWeb(upstream.body);
+    nodeStream.on("error", () => {
+      if (!res.writableEnded) res.destroy();
+    });
+    res.on("close", () => {
+      if (!nodeStream.destroyed) nodeStream.destroy();
+    });
+    return nodeStream.pipe(res);
   }
 
   let buf;
@@ -3445,6 +3462,13 @@ const server = http.createServer(async (req, res) => {
       res.end();
     }
   }
+});
+
+process.on("unhandledRejection", (err) => {
+  console.error("[unhandledRejection]", err?.message || err);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[uncaughtException]", err?.message || err);
 });
 
 server.listen(PORT, "0.0.0.0", () => {

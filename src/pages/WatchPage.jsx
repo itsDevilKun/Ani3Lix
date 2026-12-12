@@ -30,6 +30,7 @@ import {
   fetchEpisodes,
   fetchWatchSources,
   prefetchWatchSources,
+  preloadNextStream,
   fetchSkipTimes,
   normalizeWatchPayload,
   pickTitle,
@@ -142,6 +143,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
   const [showPlaylistMenu, setShowPlaylistMenu] = useState(false);
   const [newPlName, setNewPlName] = useState("");
   const [aniSkip, setAniSkip] = useState({ intro: null, outro: null });
+  const preloadedNextRef = useRef("");
 
   useEffect(() => {
     onCloseMiniPlayer?.();
@@ -478,6 +480,21 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
       progressSeconds: Math.floor(time),
       durationSeconds: Number.isFinite(duration) ? Math.floor(duration) : 0,
     });
+
+    if (
+      hasNext &&
+      selectedProvider &&
+      Number.isFinite(duration) &&
+      duration > 60 &&
+      time / duration >= 0.85
+    ) {
+      const nextEp = currentEpisodes[epIndex + 1];
+      const preloadKey = `${anime.id}:${selectedEp.number}->${nextEp?.number}`;
+      if (nextEp && preloadedNextRef.current !== preloadKey) {
+        preloadedNextRef.current = preloadKey;
+        preloadNextStream(selectedProvider, animeId, audio, nextEp);
+      }
+    }
 
     const epKey = `${anime.id}:${selectedEp.number}`;
     if (

@@ -159,6 +159,44 @@ export function prefetchWatchSources(provider, animeId, audio, episode) {
   fetchWatchSources(provider, animeId, audio, episode).catch(() => {});
 }
 
+const preloadedStreams = new Set();
+
+/**
+ * Prefetches the next episode's watch sources and warms up its primary HLS
+ * manifest (and first variant playlist) or MP4 header range at 85% progress.
+ */
+export async function preloadNextStream(provider, animeId, audio, episode) {
+  if (!provider || !animeId || !episode) return;
+  const key = `${provider}:${animeId}:${audio}:${episode?.number || episode}`;
+  if (preloadedStreams.has(key)) return;
+  preloadedStreams.add(key);
+
+  try {
+    const payload = await fetchWatchSources(provider, animeId, audio, episode);
+    const { playableSources } = normalizeWatchPayload(payload, provider);
+    const primary = playableSources.find((s) => s.isM3U8) || playableSources[0];
+    if (!primary?.url) return;
+
+    const proxied = buildProxiedUrl(primary.url, primary.headers, primary.playlistKey);
+    if (primary.isM3U8) {
+      const res = await fetch(proxied);
+      if (!res.ok) return;
+      const text = await res.text();
+      const firstLine = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => l && !l.startsWith("#"));
+      if (firstLine && firstLine.startsWith("/api/proxy/")) {
+        fetch(firstLine).catch(() => {});
+      }
+    } else {
+      fetch(proxied, { headers: { Range: "bytes=0-131071" } }).catch(() => {});
+    }
+  } catch {
+    preloadedStreams.delete(key);
+  }
+}
+
 export async function fetchSkipTimes(malId, episodeNumber) {
   if (!malId || !episodeNumber) return { intro: null, outro: null };
   try {

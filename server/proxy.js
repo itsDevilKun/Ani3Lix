@@ -2732,7 +2732,7 @@ async function serveStaticDist(res, pathname, req) {
         const pageTitle = escapeAttr(`Watch ${meta.title} — Ani3Lix`);
         const pageDesc = escapeAttr(meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`);
         const pageUrl = escapeAttr(`${origin}/watch/${watchSeoMatch[1]}`);
-        const pageImg = escapeAttr(meta.image || `${origin}/icon.svg`);
+        const pageImg = escapeAttr(meta.image || `${origin}/og-banner.jpg`);
         html = html
           .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
           .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)

@@ -51,7 +51,7 @@ export function updatePageSeo({
   if (typeof document === "undefined") return;
   const origin = window.location.origin || "https://ani3lix.cv";
   const canonicalUrl = `${origin}${path.startsWith("/") ? path : `/${path}`}`;
-  const ogImage = image || `${origin}/icon.svg`;
+  const ogImage = image || `${origin}/og-banner.jpg`;
 
   document.title = title;
   upsertMeta("name", "description", description);

@@ -17,6 +17,7 @@ import {
   Cloud,
   ListPlus,
   Plus,
+  Share2,
 } from "lucide-react";
 import {
   WATCHLIST_STATUSES,
@@ -739,16 +740,52 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
                         {(pl.items || []).length} anime
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPlaylists(deletePlaylist(pl.id));
-                        notify("Playlist deleted");
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-xs font-medium text-zinc-300 hover:text-rose-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!pl.items?.length) {
+                            notify("Add at least 1 anime before sharing");
+                            return;
+                          }
+                          try {
+                            const headers = { "Content-Type": "application/json" };
+                            if (cloudAuth?.token) headers.Authorization = `Bearer ${cloudAuth.token}`;
+                            const res = await fetch("/api/playlists", {
+                              method: "POST",
+                              headers,
+                              body: JSON.stringify({
+                                name: pl.name,
+                                items: pl.items,
+                                author: profile?.displayName || "Ani3Lix User",
+                              }),
+                            });
+                            const json = await res.json().catch(() => ({}));
+                            if (!res.ok || !json.id) {
+                              throw new Error(json.error || "Could not create share link");
+                            }
+                            const shareUrl = `${window.location.origin}/playlist/${json.id}`;
+                            await navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                            notify("Public playlist link copied!");
+                          } catch (err) {
+                            notify(err.message || "Share failed");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-xs font-medium text-violet-300 hover:text-white"
+                      >
+                        <Share2 className="h-3.5 w-3.5" /> Share
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlaylists(deletePlaylist(pl.id));
+                          notify("Playlist deleted");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-xs font-medium text-zinc-300 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </div>
                   </div>
 
                   {(!pl.items || pl.items.length === 0) ? (

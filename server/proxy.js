@@ -3294,6 +3294,69 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
     }
+    if (pathname === "/api/playlists" && req.method === "POST") {
+      if (!CLOUD_ENABLED) {
+        return sendJson(res, 503, { error: "Public playlists require Cloud DB" });
+      }
+      if (!(await checkRateLimit("playlist", req, 15, 60_000))) {
+        return sendJson(res, 429, { error: "Sharing too fast — wait a moment" });
+      }
+      const raw = await readRequestBodyWithLimit(req, 64 * 1024);
+      let body;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return sendJson(res, 400, { error: "Invalid JSON" });
+      }
+      const name = String(body?.name || "").trim().slice(0, 60);
+      const rawItems = Array.isArray(body?.items) ? body.items : [];
+      if (!name) return sendJson(res, 400, { error: "Playlist name is required" });
+      if (rawItems.length === 0) return sendJson(res, 400, { error: "Playlist is empty" });
+      const items = rawItems
+        .slice(0, 100)
+        .filter((it) => Number(it?.id) > 0)
+        .map((it) => ({
+          id: Number(it.id),
+          title: it.title || { romaji: "Anime" },
+          coverImage: it.coverImage || {},
+          format: it.format || "TV",
+          episodes: it.episodes || null,
+          averageScore: it.averageScore || null,
+        }));
+      if (items.length === 0) return sendJson(res, 400, { error: "No valid anime items" });
+      const verifiedUser = verifyAuthToken(req.headers.authorization);
+      const author = verifiedUser
+        ? `@${verifiedUser}`
+        : String(body?.author || "").trim().slice(0, 24) || "Ani3Lix User";
+      const shareId = randomBytes(5).toString("base64url");
+      const playlist = {
+        id: shareId,
+        name,
+        author,
+        verified: Boolean(verifiedUser),
+        items,
+        createdAt: Date.now(),
+      };
+      await redisCmd(["SET", `ani3lix:playlist:${shareId}`, JSON.stringify(playlist)]);
+      setCached(`playlist:${shareId}`, playlist, 300_000);
+      return sendJson(res, 201, { id: shareId, url: `/playlist/${shareId}`, playlist });
+    }
+    const playlistMatch = pathname.match(/^\/api\/playlists\/([a-zA-Z0-9_-]{4,24})$/);
+    if (playlistMatch && req.method === "GET") {
+      if (!CLOUD_ENABLED) return sendJson(res, 404, { error: "Playlist not found" });
+      const plId = playlistMatch[1];
+      const cached = getCached(`playlist:${plId}`);
+      if (cached) return sendJson(res, 200, { playlist: cached });
+      const raw = await redisCmd(["GET", `ani3lix:playlist:${plId}`]);
+      if (!raw) return sendJson(res, 404, { error: "Playlist not found" });
+      try {
+        const playlist = JSON.parse(raw);
+        setCached(`playlist:${plId}`, playlist, 300_000);
+        return sendJson(res, 200, { playlist });
+      } catch {
+        return sendJson(res, 404, { error: "Playlist not found" });
+      }
+    }
     if (pathname === "/api/anilist/home") {
       return await handleAniListHome(res);
     }

@@ -15,9 +15,11 @@ const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const PlaylistPage = lazy(() => import("./pages/PlaylistPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const MiniPlayer = lazy(() => import("./components/MiniPlayer"));
 const GlobalChatDrawer = lazy(() => import("./components/GlobalChatDrawer"));
+const PwaInstallBanner = lazy(() => import("./components/PwaInstallBanner"));
 
 function parseLocation() {
   const path = window.location.pathname || "/";
@@ -159,9 +161,10 @@ export default function App() {
   }
 
   const watchMatch = loc.path.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
+  const playlistMatch = loc.path.match(/^\/playlist\/([a-zA-Z0-9_-]{4,24})\/?$/);
 
   useEffect(() => {
-    if (watchMatch) return; // WatchPage sets rich anime-specific SEO
+    if (watchMatch || playlistMatch) return; // WatchPage / PlaylistPage set rich SEO
     const routeSeo = {
       "/": {
         title: "Ani3Lix — Watch HD Anime Online Free (Sub & Dub)",
@@ -253,6 +256,8 @@ export default function App() {
               navigate={navigate}
               initialTab={loc.search.get("tab") === "history" ? "history" : "watchlist"}
             />
+          ) : playlistMatch ? (
+            <PlaylistPage playlistId={playlistMatch[1]} navigate={navigate} />
           ) : loc.path === "/settings" ? (
             <SettingsPage navigate={navigate} onOpenUpdates={() => setShowUpdateModal(true)} />
           ) : (
@@ -304,6 +309,7 @@ export default function App() {
       )}
       <Suspense fallback={null}>
         <GlobalChatDrawer navigate={navigate} cloudEnabled={siteConfig.cloudEnabled} />
+        <PwaInstallBanner />
       </Suspense>
     </div>
     </SiteConfigContext.Provider>

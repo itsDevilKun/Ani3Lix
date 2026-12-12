@@ -15,8 +15,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@upstash/ratelimit": "^2.2.4",
-    "@upstash/redis": "^1.41.1",
     "dotenv": "^16.4.5",
     "hls.js": "^1.5.18",
     "lucide-react": "^0.468.0",

@@ -6,7 +6,6 @@ import anikotoHandler              from "./providers/anikoto.js";
 import animeggHandler              from "./providers/animegg.js";
 import animenosubHandler           from "./providers/animenosub.js";
 import anizoneHandler              from "./providers/anizone.js";
-import aniwavesHandler             from "./providers/aniwaves.js";
 import pahenimeHandler             from "./providers/pahenime.js";
 import kaaHandler                  from "./providers/kickassanime.js";
 import animedunyaHandler           from "./providers/animedunya.js";
@@ -14,6 +13,7 @@ import animeonsenHandler           from "./providers/animeonsen.js";
 import anipmHandler                from "./providers/anipm.js";
 import animeheavenHandler          from "./providers/animeheaven.js";
 import mmaniHandler                from "./providers/mmani.js";
+import animesaltHandler            from "./providers/animesalt.js";
 import { getEpisodesResponse, getFilteredEpisodesResponse } from "./core/episode-cache.js";
 import { resolveProviders }         from "./core/episode-strategy.js";
 import { getAsync, setAsync, isFresh, mapTTL, WATCH_TTL, _CACHE_ENABLED } from "./core/smartcache.js";
@@ -192,15 +192,6 @@ export default {
       );
     }
 
-    m = path.match(/^\/watch\/aniwaves\/(\d+)\/(sub|dub)\/aniwaves-(\d+)\/?$/);
-    if (m) {
-      const [, id, audio, ep] = m;
-      return cachedWatch(
-        `watch:aniwaves:${id}:${audio}:${ep}`,
-        () => aniwavesHandler.fetch(request)
-      );
-    }
-
     m = path.match(/^\/watch\/pahenime\/(\d+)\/(sub|dub)\/pahenime-(\d+(?:\.\d+)?)\/?$/);
     if (m) {
       const [, id, audio, ep] = m;
@@ -210,6 +201,20 @@ export default {
         SIGNED_STREAM_WATCH_TTL
       );
     }
+
+    if (path === "/stream/pahenime") return pahenimeHandler.fetch(request);
+
+    m = path.match(/^\/watch\/animesalt\/(\d+)\/(sub|dub)\/animesalt-([a-z0-9-]+)\/?$/i);
+    if (m) {
+      const [, id, audio, ep] = m;
+      return cachedWatch(
+        `watch:animesalt:${id}:${audio}:${ep}`,
+        () => animesaltHandler.fetch(request),
+        SIGNED_STREAM_WATCH_TTL
+      );
+    }
+
+    if (/^\/stream\/animesalt\//i.test(path)) return animesaltHandler.fetch(request);
 
     m = path.match(/^\/watch\/kaa\/(\d+)\/(sub|dub)\/kaa-(\d+)\/?$/);
     if (m) {
@@ -280,8 +285,8 @@ export default {
         "animegg",
         "animenosub",
         "anizone",
-        "aniwaves",
         "pahenime",
+        "animesalt",
         "kaa",
         "animedunya",
         "animeonsen",
@@ -300,8 +305,9 @@ export default {
         "/watch/animegg/:id/sub|dub/animegg-:ep",
         "/watch/animenosub/:id/sub|dub/animenosub-:ep",
         "/watch/anizone/:id/sub|dub/anizone-:ep",
-        "/watch/aniwaves/:id/sub|dub/aniwaves-:ep",
         "/watch/pahenime/:id/sub|dub/pahenime-:ep",
+        "/watch/animesalt/:id/sub|dub/animesalt-:ep",
+        "/stream/animesalt/:episodeSlug/sub|dub",
         "/watch/kaa/:id/sub|dub/kaa-:ep",
         "/watch/animedunya/:id/sub|dub/animedunya-:ep",
         "/watch/animeonsen/:id/sub|dub/animeonsen-:ep",

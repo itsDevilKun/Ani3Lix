@@ -143,7 +143,8 @@ export default function HomePage({ navigate }) {
           return null;
         })();
 
-        const lastWatched = history[0]?.id ? history[0] : null;
+        const lastWatched =
+          history[0]?.id && Number(history[0]?.progressSeconds || 0) > 30 ? history[0] : null;
         const fmtSec = (sec) => {
           const s = Math.max(0, Math.floor(sec || 0));
           const m = Math.floor(s / 60);
@@ -169,8 +170,7 @@ export default function HomePage({ navigate }) {
                   )}
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
-                      Resume Watching · Ep {lastWatched.episodeNumber || 1}
-                      {lastWatched.progressSeconds > 5 ? ` · ${fmtSec(lastWatched.progressSeconds)}` : ""}
+                      Resume Watching · Ep {lastWatched.episodeNumber || 1} · {fmtSec(lastWatched.progressSeconds)}
                     </p>
                     <p className="truncate text-xs sm:text-sm font-semibold text-white">
                       {pickTitle(lastWatched.title)}
@@ -181,9 +181,7 @@ export default function HomePage({ navigate }) {
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/watch/${lastWatched.id}?ep=${lastWatched.episodeNumber || 1}&audio=${lastWatched.audio || "sub"}${
-                        lastWatched.progressSeconds > 5 ? `&t=${Math.floor(lastWatched.progressSeconds)}` : ""
-                      }`
+                      `/watch/${lastWatched.id}?ep=${lastWatched.episodeNumber || 1}&audio=${lastWatched.audio || "sub"}&t=${Math.floor(lastWatched.progressSeconds)}`
                     )
                   }
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white"
@@ -192,7 +190,7 @@ export default function HomePage({ navigate }) {
                 </button>
               </div>
             )}
-            {newRelease && (
+            {false && newRelease && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl glass-panel border border-violet-400/30 px-4 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl glass-pill-active text-white">

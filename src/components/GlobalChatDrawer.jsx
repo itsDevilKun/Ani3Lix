@@ -129,7 +129,7 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open Global Chat & Live Pulse"
-          className="fixed bottom-20 left-3 z-40 md:bottom-6 md:left-6 inline-flex items-center gap-2 rounded-full glass-panel border border-white/20 px-3.5 py-2 text-xs font-bold text-white shadow-2xl transition hover:scale-105 active:scale-95"
+          className="fixed bottom-20 left-3 z-40 md:bottom-6 md:left-6 inline-flex items-center gap-2 rounded-full bg-zinc-950/90 backdrop-blur-xl border border-white/20 px-3.5 py-2 text-xs font-bold text-white shadow-2xl transition hover:scale-105 active:scale-95"
         >
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

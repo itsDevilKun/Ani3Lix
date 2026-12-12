@@ -333,7 +333,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
               </button>
 
               {openNotif && (
-                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 overflow-hidden rounded-2xl glass-menu shadow-2xl z-50">
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 overflow-hidden rounded-2xl bg-zinc-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl z-50">
                   <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
                     <span className="text-xs font-bold text-white">Notifications</span>
                     <button

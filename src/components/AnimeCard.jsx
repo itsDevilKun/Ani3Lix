@@ -55,7 +55,7 @@ export default function AnimeCard({ anime, onClick, subtitle }) {
           className={`absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full transition ${
             inList
               ? "glass-pill-active text-white opacity-100"
-              : "glass-pill text-zinc-200 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:text-white"
+              : "bg-black/65 backdrop-blur-md border border-white/15 text-zinc-100 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 hover:text-white"
           }`}
         >
           {inList ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
@@ -68,14 +68,14 @@ export default function AnimeCard({ anime, onClick, subtitle }) {
         </div>
 
         {anime.averageScore && (
-          <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full glass-pill px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+          <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
             <Star className="h-2.5 w-2.5 fill-amber-300" />
             {anime.averageScore}%
           </div>
         )}
 
         <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1 text-[10px] font-medium text-zinc-100">
-          <span className="truncate rounded-full glass-pill px-2 py-0.5">
+          <span className="truncate rounded-full bg-black/70 backdrop-blur-md border border-white/15 px-2 py-0.5">
             {subtitle ||
               (anime.nextAiringEpisode
                 ? `Ep ${anime.nextAiringEpisode.episode - 1}`

@@ -49,7 +49,7 @@ export function updatePageSeo({
   jsonLd = null,
 } = {}) {
   if (typeof document === "undefined") return;
-  const origin = window.location.origin || "https://ani3lix.up.railway.app";
+  const origin = window.location.origin || "https://ani3lix.cv";
   const canonicalUrl = `${origin}${path.startsWith("/") ? path : `/${path}`}`;
   const ogImage = image || `${origin}/icon.svg`;
 

@@ -127,8 +127,8 @@ async function sendTelegramStatsBroadcast() {
 
   const activeUsers = pruneAndCountActiveUsers();
   const uptimeHrs = Math.max(0.1, (Date.now() - SERVER_START_MS) / 3600_000).toFixed(1);
-  const rawSiteUrl = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app/";
-  const safeSiteUrl = /^https?:\/\//i.test(rawSiteUrl) ? escapeHtml(rawSiteUrl) : "https://ani3lix.up.railway.app/";
+  const rawSiteUrl = process.env.PUBLIC_SITE_URL || "https://ani3lix.cv/";
+  const safeSiteUrl = /^https?:\/\//i.test(rawSiteUrl) ? escapeHtml(rawSiteUrl) : "https://ani3lix.cv/";
   const text = [
     `📊 <b>Ani3Lix Live Status</b>`,
     ``,
@@ -185,8 +185,8 @@ const autopostPostedEpMem = new Map();
 const autopostSequelsMem = new Map();
 
 function getPublicSiteUrl() {
-  const raw = process.env.PUBLIC_SITE_URL || "https://ani3lix.up.railway.app";
-  return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, "") : "https://ani3lix.up.railway.app";
+  const raw = process.env.PUBLIC_SITE_URL || "https://ani3lix.cv";
+  return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, "") : "https://ani3lix.cv";
 }
 
 let autopostRulesLoaded = false;
@@ -2665,7 +2665,7 @@ function getRequestOrigin(req) {
   const host = req?.headers?.["x-forwarded-host"] || req?.headers?.host;
   const proto = req?.headers?.["x-forwarded-proto"] || (host && !host.startsWith("localhost") ? "https" : "http");
   if (host) return `${String(proto).split(",")[0].trim()}://${String(host).split(",")[0].trim()}`;
-  return "https://ani3lix.up.railway.app";
+  return "https://ani3lix.cv";
 }
 
 function escapeAttr(str) {

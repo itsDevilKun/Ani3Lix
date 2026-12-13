@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.2.0",
+    date: "2026-12-13",
+    title: "Legal Footer, Copyright Disclaimer & Info Pages",
+    changes: [
+      { type: "Added", text: "Mobile & desktop site footer with © 2026 Ani3Lix rights notice and quick navigation." },
+      { type: "Added", text: "Dedicated DMCA & Copyright Disclaimer, Privacy Policy, Terms of Service, About, and FAQ pages." },
+    ],
+  },
   {
     version: "2.1.0",
     date: "2026-12-13",

@@ -16,6 +16,7 @@ const SchedulePage = lazy(() => import("./pages/SchedulePage"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const PlaylistPage = lazy(() => import("./pages/PlaylistPage"));
+const LegalPage = lazy(() => import("./pages/LegalPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const MiniPlayer = lazy(() => import("./components/MiniPlayer"));
 const GlobalChatDrawer = lazy(() => import("./components/GlobalChatDrawer"));
@@ -241,6 +242,26 @@ export default function App() {
         description:
           "Customize themes, Liquid Glass blur, subtitle styles, and playback preferences on Ani3Lix.",
       },
+      "/dmca": {
+        title: "Copyright & DMCA Disclaimer — Ani3Lix",
+        description: "Copyright, third-party stream indexing disclaimer, and rights notice for Ani3Lix.",
+      },
+      "/privacy": {
+        title: "Privacy Policy — Ani3Lix",
+        description: "How Ani3Lix handles local storage, optional cloud sync, and community data.",
+      },
+      "/terms": {
+        title: "Terms of Service — Ani3Lix",
+        description: "Terms of Service and acceptable use guidelines for Ani3Lix.",
+      },
+      "/about": {
+        title: "About Ani3Lix",
+        description: "Learn about Ani3Lix, its Liquid Glass player, 14-provider fallback, and features.",
+      },
+      "/faq": {
+        title: "FAQ — Ani3Lix",
+        description: "Frequently asked questions about streaming, accounts, and PWA install on Ani3Lix.",
+      },
     };
     const meta = routeSeo[loc.path] || routeSeo["/"];
     updatePageSeo({ ...meta, path: loc.path });
@@ -305,6 +326,8 @@ export default function App() {
             />
           ) : playlistMatch ? (
             <PlaylistPage playlistId={playlistMatch[1]} navigate={navigate} />
+          ) : ["/dmca", "/privacy", "/terms", "/about", "/faq"].includes(loc.path) ? (
+            <LegalPage tab={loc.path.slice(1)} navigate={navigate} />
           ) : loc.path === "/settings" ? (
             <SettingsPage navigate={navigate} onOpenUpdates={() => setShowUpdateModal(true)} />
           ) : (
@@ -314,22 +337,51 @@ export default function App() {
         </PageErrorBoundary>
       </main>
 
-      <footer className="relative z-10 hidden md:flex items-center justify-center gap-3 border-t border-white/10 py-6 text-xs text-zinc-500">
-        <span>
-          Ani3Lix • Powered by{" "}
-          <span className="text-zinc-300 font-medium">Ani3Lix Engine</span> &{" "}
-          <span className="text-zinc-300 font-medium">AniList</span>
-        </span>
-        {isSafeHttpUrl(siteConfig.supportUrl) && (
-          <a
-            href={siteConfig.supportUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1 text-[11px] font-semibold text-violet-300 hover:text-white"
-          >
-            <Heart className="h-3 w-3 fill-current" /> Support Ani3Lix
-          </a>
-        )}
+      <footer className="relative z-10 border-t border-white/10 px-4 py-5 pb-24 md:py-6 md:pb-6 text-xs text-zinc-500">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
+          <span>
+            Site design / UI &copy; 2026{" "}
+            <span className="text-zinc-300 font-semibold">Ani3Lix</span>
+          </span>
+          <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-zinc-400">
+            {[
+              { label: "Privacy", path: "/privacy" },
+              { label: "Terms", path: "/terms" },
+              { label: "DMCA", path: "/dmca" },
+              { label: "About", path: "/about" },
+              { label: "FAQ", path: "/faq" },
+            ].map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                onClick={() => navigate(item.path)}
+                className="transition hover:text-white"
+              >
+                {item.label}
+              </button>
+            ))}
+            {isSafeHttpUrl(siteConfig.telegramUrl) && (
+              <a
+                href={siteConfig.telegramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition hover:text-white"
+              >
+                Telegram
+              </a>
+            )}
+            {isSafeHttpUrl(siteConfig.supportUrl) && (
+              <a
+                href={siteConfig.supportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-violet-300 hover:text-white"
+              >
+                <Heart className="h-3 w-3 fill-current" /> Support
+              </a>
+            )}
+          </nav>
+        </div>
       </footer>
       {showBackTop && !miniPlayer && (
         <button

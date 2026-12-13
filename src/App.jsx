@@ -39,14 +39,17 @@ function PageLoader() {
 class PageErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorMessage: "" };
   }
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || "" };
+  }
+  componentDidCatch(error, info) {
+    console.error("[PageErrorBoundary]", error, info);
   }
   componentDidUpdate(prevProps) {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
+      this.setState({ hasError: false, errorMessage: "" });
     }
   }
   render() {
@@ -57,6 +60,11 @@ class PageErrorBoundary extends Component {
           <p className="text-xs text-zinc-400">
             This page ran into an unexpected error. Try reloading or returning home.
           </p>
+          {this.state.errorMessage && (
+            <p className="rounded-xl bg-black/40 px-3 py-2 font-mono text-[11px] text-rose-300 break-words">
+              {this.state.errorMessage}
+            </p>
+          )}
           <div className="flex justify-center gap-2">
             <button
               type="button"

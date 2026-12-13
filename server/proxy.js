@@ -2630,8 +2630,15 @@ async function handleAnivexaForward(req, res, pathname, search) {
       for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) {
         res.setHeader(k, v);
       }
-      const buf = Buffer.from(await response.arrayBuffer());
-      return res.end(buf);
+      const ct = (response.headers.get("content-type") || "").toLowerCase();
+      const rawBuf = Buffer.from(await response.arrayBuffer());
+      if (ct.includes("application/json") || ct.includes("mpegurl") || ct.includes("text/plain")) {
+        const localPrefixRe = new RegExp(`https?://(?:localhost|127\\.0\\.0\\.1):${PORT}/stream/`, "g");
+        const rewritten = rawBuf.toString("utf8").replace(localPrefixRe, "/api/engine/stream/");
+        res.removeHeader("content-length");
+        return res.end(rewritten);
+      }
+      return res.end(rawBuf);
     } catch (err) {
       return sendJson(res, 500, {
         error: "Embedded stream engine error",

@@ -210,6 +210,7 @@ export async function fetchSkipTimes(malId, episodeNumber) {
 
 export function buildProxyStreamUrl(url, headers = {}, playlistKey = "") {
   if (!url) return "";
+  if (url.startsWith("/api/")) return url;
   const referer = headers?.Referer || headers?.referer || "";
   const origin = headers?.Origin || headers?.origin || "";
   const params = new URLSearchParams({ url });

@@ -1,9 +1,19 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.1";
+export const APP_VERSION = "2.3.2";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.2",
+    date: "2026-12-13",
+    title: "Pahenime HLS Stream Fix & Player Stability",
+    changes: [
+      { type: "Fixed", text: "Rewrote internal engine /stream/ URLs to same-origin /api/engine/stream/ so Pahenime & AnimeSalt HLS streams play without SSRF/iframe blocks." },
+      { type: "Fixed", text: "Removed broken Pahenime iframe embed fallback and fixed WatchPage minimize ReferenceError." },
+      { type: "Improved", text: "Added diagnostic error details to PageErrorBoundary for faster issue reporting." },
+    ],
+  },
   {
     version: "2.3.1",
     date: "2026-12-13",

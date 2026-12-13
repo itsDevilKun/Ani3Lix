@@ -698,7 +698,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                 ? (curTime) => {
                     onMinimize({
                       animeId,
-                      animeTitle: displayTitle || `Anime #${animeId}`,
+                      animeTitle: anime ? pickTitle(anime.title) : `Anime #${animeId}`,
                       episodeNumber: selectedEp.number,
                       source: activeSource,
                       currentTime: curTime || 0,

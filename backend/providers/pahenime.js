@@ -545,14 +545,7 @@ async function handleWatch(anilistId, audio, episodeNumber, request) {
 
   const player = new URL("/player", SITE);
   player.searchParams.set("id", episode.id);
-  const streams = [{
-    url: player.href,
-    type: "embed",
-    server: "Pahenime",
-    referer: `${SITE}/`,
-    priority: 5,
-    isActive: true,
-  }];
+  const streams = [];
 
   try {
     const source = await playbackSource(episode, audio, player.href);
@@ -561,8 +554,8 @@ async function handleWatch(anilistId, audio, episodeNumber, request) {
       type: "hls",
       server: source.server,
       referer: new URL(request.url).origin + "/",
-      priority: 4,
-      isActive: false,
+      priority: 5,
+      isActive: true,
       quality: source.quality,
       audioTrack: source.audioTrack,
       proxied: true,

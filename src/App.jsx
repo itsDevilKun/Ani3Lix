@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Component, Suspense, lazy, useEffect, useState } from "react";
 import { Heart, ArrowUp } from "lucide-react";
 import Navbar from "./components/Navbar";
 import UpdateModal from "./components/UpdateModal";
@@ -33,6 +33,53 @@ function PageLoader() {
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />
     </div>
   );
+}
+
+class PageErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="mx-auto max-w-md rounded-3xl glass-panel p-8 text-center space-y-4">
+          <h2 className="text-lg font-bold text-white">Something went wrong</h2>
+          <p className="text-xs text-zinc-400">
+            This page ran into an unexpected error. Try reloading or returning home.
+          </p>
+          <div className="flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-full glass-pill-active px-4 py-2 text-xs font-bold text-white"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onHome?.();
+              }}
+              className="rounded-full glass-pill px-4 py-2 text-xs font-semibold text-zinc-200"
+            >
+              Go Home
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export default function App() {
@@ -237,6 +284,7 @@ export default function App() {
       />
 
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
+        <PageErrorBoundary resetKey={loc.path} onHome={() => navigate("/")}>
         <Suspense fallback={<PageLoader />}>
           {watchMatch ? (
             <WatchPage
@@ -264,6 +312,7 @@ export default function App() {
             <HomePage navigate={navigate} />
           )}
         </Suspense>
+        </PageErrorBoundary>
       </main>
 
       <footer className="relative z-10 hidden md:flex items-center justify-center gap-3 border-t border-white/10 py-6 text-xs text-zinc-500">

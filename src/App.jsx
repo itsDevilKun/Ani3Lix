@@ -87,7 +87,7 @@ export default function App() {
   const [siteConfig, setSiteConfig] = useState(DEFAULT_SITE_CONFIG);
   const [updates, setUpdates] = useState({ latestSha: "", commits: [] });
   const [unseenUpdate, setUnseenUpdate] = useState(() => hasUnseenUpdate());
-  const [showUpdateModal, setShowUpdateModal] = useState(() => hasUnseenUpdate());
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showBackTop, setShowBackTop] = useState(false);
   const [miniPlayer, setMiniPlayer] = useState(null);
 
@@ -181,7 +181,6 @@ export default function App() {
           setUpdates(data);
           if (isNewCommit(data.latestSha)) {
             setUnseenUpdate(true);
-            setShowUpdateModal(true);
           }
         })
         .catch(() => {});

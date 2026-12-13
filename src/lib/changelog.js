@@ -1,9 +1,21 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "2.1.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.1.0",
+    date: "2026-12-13",
+    title: "Public Playlists, PWA Install, Subtitle Sync & Polish",
+    changes: [
+      { type: "Added", text: "Shareable Public Playlists (/playlist/:id) with 1-click Copy Link and Save to My Playlists." },
+      { type: "Added", text: "Subtle PWA Install prompt for Android & iOS Home Screen." },
+      { type: "Added", text: "Next-episode stream manifest preloading at 85% progress for instant binge-watching." },
+      { type: "Added", text: "Subtitle Sync offset (-0.5s / +0.5s), desktop Watch hotkeys (N/P/T/L), and 1-click Resume banner." },
+      { type: "Improved", text: "High-contrast Notifications & Card badges, plus What's New now opens only from Notifications." },
+    ],
+  },
   {
     version: "2.0.0",
     date: "2026-12-09",

@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.3";
+export const APP_VERSION = "2.3.4";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.4",
+    date: "2026-12-13",
+    title: "Fix React Error #31 on Episode Titles",
+    changes: [
+      { type: "Fixed", text: "Safely unwrapped localized { en } episode title objects in WatchPage, Ani.pm, and Reanime so episode lists never crash with React Error #31." },
+    ],
+  },
   {
     version: "2.3.3",
     date: "2026-12-13",

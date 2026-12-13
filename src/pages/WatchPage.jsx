@@ -84,6 +84,16 @@ function stripHtml(text = "") {
   return text.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 
+function textOf(val, fallback = "") {
+  if (val == null) return fallback;
+  if (typeof val === "string" || typeof val === "number") return String(val);
+  if (typeof val === "object") {
+    const picked = val.en || val.english || val.romaji || val["x-jat"] || val.ja || val.native;
+    return typeof picked === "string" || typeof picked === "number" ? String(picked) : fallback;
+  }
+  return fallback;
+}
+
 function extractProvidersMap(epResponse) {
   const result = {};
   if (!epResponse || typeof epResponse !== "object") return result;
@@ -476,7 +486,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     return list.filter(
       (e) =>
         String(e.number).includes(q) ||
-        (e.title && e.title.toLowerCase().includes(q))
+        textOf(e.title).toLowerCase().includes(q)
     );
   }, [currentEpisodes, epFilter, hideFillers]);
 
@@ -796,9 +806,9 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                 {selectedEp && (
                   <p className="truncate text-xs font-medium text-violet-400">
                     Episode {selectedEp.number}
-                    {selectedEp.title ? ` — ${selectedEp.title}` : ""}
-                    {epMeta[String(selectedEp.number)]?.airdate
-                      ? ` • ${epMeta[String(selectedEp.number)].airdate}`
+                    {textOf(selectedEp.title) ? ` — ${textOf(selectedEp.title)}` : ""}
+                    {textOf(epMeta[String(selectedEp.number)]?.airdate)
+                      ? ` • ${textOf(epMeta[String(selectedEp.number)].airdate)}`
                       : ""}
                     {epMeta[String(selectedEp.number)]?.length
                       ? ` • ${epMeta[String(selectedEp.number)].length}m`
@@ -843,9 +853,9 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
               </div>
             </div>
 
-            {selectedEp && epMeta[String(selectedEp.number)]?.overview && (
+            {selectedEp && textOf(epMeta[String(selectedEp.number)]?.overview) && (
               <p className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs leading-relaxed text-zinc-300">
-                {epMeta[String(selectedEp.number)].overview}
+                {textOf(epMeta[String(selectedEp.number)].overview)}
               </p>
             )}
 
@@ -1087,7 +1097,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                   const active = Number(selectedEp?.number) === Number(ep.number);
                   const watched = watchedEps.includes(Number(ep.number));
                   const meta = epMeta[String(ep.number)];
-                  const epTitle = meta?.title || ep.title || `Episode ${ep.number}`;
+                  const epTitle = textOf(meta?.title) || textOf(ep.title) || `Episode ${ep.number}`;
                   return (
                     <button
                       key={`${ep.id}-${ep.number}`}
@@ -1150,7 +1160,7 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
                     <button
                       key={`${ep.id}-${ep.number}`}
                       onClick={() => setSelectedEp(ep)}
-                      title={`${meta?.title || ep.title || `Episode ${ep.number}`}${ep.filler ? " (Filler)" : ""}`}
+                      title={`${textOf(meta?.title) || textOf(ep.title) || `Episode ${ep.number}`}${ep.filler ? " (Filler)" : ""}`}
                       className={`relative flex items-center justify-center rounded-xl py-2 text-xs font-bold transition ${
                         active
                           ? "glass-pill-active text-white"

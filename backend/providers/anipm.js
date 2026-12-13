@@ -156,7 +156,7 @@ function episodeList(anilistId, series, audio, ctx) {
         id: `watch/anipm/${anilistId}/${audio}/anipm-${number}`,
         number,
         sourceNumber: String(item.number ?? item.episode ?? item.ep ?? number),
-        title: meta.title ?? item.title ?? `Episode ${number}`,
+        title: meta.title ?? (typeof item.title === "object" ? (item.title?.en ?? item.title?.["x-jat"] ?? item.title?.ja) : item.title) ?? `Episode ${number}`,
         duration: meta.duration,
         audio,
         filler: meta.filler,

@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.0";
+export const APP_VERSION = "2.3.1";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.1",
+    date: "2026-12-13",
+    title: "SEO H1 Tag & Bing Webmaster Fix",
+    changes: [
+      { type: "Fixed", text: "Added semantic <h1> tag to initial HTML shell and HomePage for Bingbot & search engine indexing." },
+    ],
+  },
   {
     version: "2.3.0",
     date: "2026-12-13",

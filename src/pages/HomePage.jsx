@@ -85,6 +85,7 @@ export default function HomePage({ navigate }) {
   if (loading) {
     return (
       <div className="space-y-8">
+        <h1 className="sr-only">Ani3Lix — Watch HD Anime Online Free (Sub &amp; Dub)</h1>
         <div className="h-[260px] sm:h-[400px] w-full animate-pulse rounded-2xl sm:rounded-3xl bg-zinc-900" />
         <div className="flex gap-3 overflow-hidden sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -101,6 +102,7 @@ export default function HomePage({ navigate }) {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-violet-500/20 bg-violet-950/10 p-10 text-center">
+        <h1 className="sr-only">Ani3Lix — Watch HD Anime Online Free (Sub &amp; Dub)</h1>
         <AlertTriangle className="h-10 w-10 text-violet-500 mb-3" />
         <h2 className="text-lg font-bold text-white">Failed to load AniList catalog</h2>
         <p className="mt-1 text-sm text-zinc-400">{error}</p>
@@ -114,6 +116,7 @@ export default function HomePage({ navigate }) {
 
   return (
     <div className="space-y-8 sm:space-y-12">
+      <h1 className="sr-only">Ani3Lix — Watch HD Anime Online Free (Sub &amp; Dub)</h1>
       <HeroSpotlight items={data?.trending || []} onWatch={(id) => navigate(`/watch/${id}`)} />
 
       {(() => {

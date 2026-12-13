@@ -54,9 +54,9 @@ export default function HeroSpotlight({ items = [], onWatch }) {
             )}
           </div>
 
-          <h1 className="text-xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white line-clamp-2 drop-shadow-lg">
+          <h2 className="text-xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white line-clamp-2 drop-shadow-lg">
             {title}
-          </h1>
+          </h2>
 
           <p className="mt-1.5 hidden sm:line-clamp-2 text-sm text-zinc-200 max-w-2xl">
             {stripHtml(anime.description)}

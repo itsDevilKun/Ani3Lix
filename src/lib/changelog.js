@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.2";
+export const APP_VERSION = "2.3.3";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.3",
+    date: "2026-12-13",
+    title: "HLS/ASS Subtitle Fix & Provider Cleanup",
+    changes: [
+      { type: "Fixed", text: "Added HLS subtitle playlist (.m3u8) segment fetching, ASS/SSA subtitle parsing, and Referer header forwarding so Ani.pm & all subtitle tracks render reliably." },
+      { type: "Removed", text: "Removed Pahenime provider from the active provider list." },
+    ],
+  },
   {
     version: "2.3.2",
     date: "2026-12-13",

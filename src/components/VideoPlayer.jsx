@@ -75,6 +75,47 @@ function parseVttCues(vttText) {
   return cues;
 }
 
+function parseAssTimestamp(ts) {
+  const m = String(ts).trim().match(/^(\d+):(\d{2}):(\d{2})[.,](\d{2,3})$/);
+  if (!m) return NaN;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  const s = Number(m[3]);
+  const frac = m[4].length === 2 ? Number(m[4]) / 100 : Number(m[4]) / 1000;
+  return h * 3600 + min * 60 + s + frac;
+}
+
+function parseAssCues(assText) {
+  const cues = [];
+  for (const line of String(assText || "").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (!line.startsWith("Dialogue:")) continue;
+    const parts = line.slice(9).split(",");
+    if (parts.length < 10) continue;
+    const start = parseAssTimestamp(parts[1]);
+    const end = parseAssTimestamp(parts[2]);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const text = parts
+      .slice(9)
+      .join(",")
+      .replace(/\{[^}]*\}/g, "")
+      .replace(/\\N/gi, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\h/g, " ")
+      .trim();
+    if (text) cues.push({ start, end, text });
+  }
+  return cues;
+}
+
+function parseSubtitleText(txt) {
+  if (!txt) return [];
+  if (/^\s*\[Script Info\]|^Dialogue:/m.test(txt)) {
+    const assCues = parseAssCues(txt);
+    if (assCues.length > 0) return assCues;
+  }
+  return parseVttCues(txt);
+}
+
 export default function VideoPlayer({
   source,
   embed,
@@ -180,18 +221,51 @@ export default function VideoPlayer({
       return;
     }
     let cancelled = false;
-    fetch(buildProxyStreamUrl(subObj.url))
-      .then((r) => (r.ok ? r.text() : ""))
-      .then((txt) => {
-        if (!cancelled) setCues(txt ? parseVttCues(txt) : []);
-      })
-      .catch(() => {
+    const subHeaders = subObj.headers || source?.headers || {};
+    (async () => {
+      try {
+        const res = await fetch(buildProxyStreamUrl(subObj.url, subHeaders));
+        if (!res.ok) {
+          if (!cancelled) setCues([]);
+          return;
+        }
+        const txt = await res.text();
+        if (cancelled) return;
+        if (txt.trimStart().startsWith("#EXTM3U")) {
+          const segUrls = txt
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter((l) => l && !l.startsWith("#"))
+            .map((l) => {
+              try {
+                return new URL(l, subObj.url).href;
+              } catch {
+                return "";
+              }
+            })
+            .filter(Boolean);
+          const allCues = [];
+          for (const segUrl of segUrls) {
+            if (cancelled) return;
+            try {
+              const segRes = await fetch(buildProxyStreamUrl(segUrl, subHeaders));
+              if (!segRes.ok) continue;
+              const segTxt = await segRes.text();
+              allCues.push(...parseSubtitleText(segTxt));
+            } catch {}
+          }
+          if (!cancelled) setCues(allCues);
+        } else {
+          setCues(parseSubtitleText(txt));
+        }
+      } catch {
         if (!cancelled) setCues([]);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [activeSub, vttSubtitles, useEmbed]);
+  }, [activeSub, vttSubtitles, useEmbed, source?.headers]);
 
   const scheduleHide = (isPlayingNow = playing) => {
     clearTimeout(hideTimerRef.current);

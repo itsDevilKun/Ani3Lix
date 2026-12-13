@@ -3,7 +3,6 @@ import { getPlayerPrefs } from "./storage";
 export const PROVIDER_META = {
   reanime: { label: "Reanime", badge: "Multi-Server" },
   anihq: { label: "AniHQ", badge: "Sub / Dub" },
-  pahenime: { label: "Pahenime", badge: "Verified" },
   anizone: { label: "AniZone", badge: "HLS + Subs" },
   aniwaves: { label: "AniWaves", badge: "HLS / MP4" },
   anikoto: { label: "AniKoto", badge: "Broad" },
@@ -89,7 +88,6 @@ export const REST_PROVIDERS = [
   "anipm",
   "animeheaven",
   "mmani",
-  "pahenime",
   "anizone",
   "aniwaves",
   "animenosub",
@@ -250,6 +248,7 @@ export function normalizeWatchPayload(payload, provider) {
         label: sub.lang || sub.label || sub.language || `Subtitle ${idx + 1}`,
         lang: (sub.lang || sub.label || sub.language || "en").slice(0, 2).toLowerCase(),
         isDefault: Boolean(sub.default) || /eng/i.test(sub.lang || sub.label || sub.language || ""),
+        headers: sub.headers || (sub.referer ? { Referer: sub.referer } : null),
       });
     });
   };

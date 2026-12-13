@@ -6,7 +6,6 @@ import anikotoHandler              from "./providers/anikoto.js";
 import animeggHandler              from "./providers/animegg.js";
 import animenosubHandler           from "./providers/animenosub.js";
 import anizoneHandler              from "./providers/anizone.js";
-import pahenimeHandler             from "./providers/pahenime.js";
 import kaaHandler                  from "./providers/kickassanime.js";
 import animedunyaHandler           from "./providers/animedunya.js";
 import animeonsenHandler           from "./providers/animeonsen.js";
@@ -192,18 +191,6 @@ export default {
       );
     }
 
-    m = path.match(/^\/watch\/pahenime\/(\d+)\/(sub|dub)\/pahenime-(\d+(?:\.\d+)?)\/?$/);
-    if (m) {
-      const [, id, audio, ep] = m;
-      return cachedWatch(
-        `watch:pahenime:${id}:${audio}:${ep}`,
-        () => pahenimeHandler.fetch(request),
-        SIGNED_STREAM_WATCH_TTL
-      );
-    }
-
-    if (path === "/stream/pahenime") return pahenimeHandler.fetch(request);
-
     m = path.match(/^\/watch\/animesalt\/(\d+)\/(sub|dub)\/animesalt-([a-z0-9-]+)\/?$/i);
     if (m) {
       const [, id, audio, ep] = m;
@@ -285,7 +272,6 @@ export default {
         "animegg",
         "animenosub",
         "anizone",
-        "pahenime",
         "animesalt",
         "kaa",
         "animedunya",
@@ -305,7 +291,6 @@ export default {
         "/watch/animegg/:id/sub|dub/animegg-:ep",
         "/watch/animenosub/:id/sub|dub/animenosub-:ep",
         "/watch/anizone/:id/sub|dub/anizone-:ep",
-        "/watch/pahenime/:id/sub|dub/pahenime-:ep",
         "/watch/animesalt/:id/sub|dub/animesalt-:ep",
         "/stream/animesalt/:episodeSlug/sub|dub",
         "/watch/kaa/:id/sub|dub/kaa-:ep",

@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.2.0";
+export const APP_VERSION = "2.3.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.0",
+    date: "2026-12-13",
+    title: "Playlist Rich Link Previews & Sitemap Expansion",
+    changes: [
+      { type: "Added", text: "Server-side Open Graph previews for shared /playlist/:id links on Telegram, Discord, and X." },
+      { type: "Improved", text: "Expanded /sitemap.xml to include About, FAQ, DMCA, Privacy, and Terms pages." },
+    ],
+  },
   {
     version: "2.2.0",
     date: "2026-12-13",

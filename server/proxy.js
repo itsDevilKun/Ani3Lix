@@ -2722,29 +2722,67 @@ async function serveStaticDist(res, pathname, req) {
   const ext = extname(filePath);
   let content = readFileSync(filePath);
 
+function injectSeoMeta(html, { title, description, url, image }) {
+  const t = escapeAttr(title);
+  const d = escapeAttr(description);
+  const u = escapeAttr(url);
+  const img = escapeAttr(image);
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${d}$2`)
+    .replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, `$1${u}$2`)
+    .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, `$1${t}$2`)
+    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, `$1${d}$2`)
+    .replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/i, `$1${u}$2`)
+    .replace(/(<meta\s+property="og:image"\s+content=")[^"]*(")/i, `$1${img}$2`)
+    .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, `$1${t}$2`)
+    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, `$1${d}$2`)
+    .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i, `$1${img}$2`);
+}
+
   if (ext === ".html") {
     const origin = getRequestOrigin(req);
     const watchSeoMatch = pathname.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
+    const playlistSeoMatch = pathname.match(/^\/playlist\/([a-zA-Z0-9_-]{4,24})\/?$/);
     if (watchSeoMatch) {
       const meta = await fetchAnimeSeoMeta(watchSeoMatch[1]);
       if (meta) {
-        let html = content.toString("utf8");
-        const pageTitle = escapeAttr(`Watch ${meta.title} — Ani3Lix`);
-        const pageDesc = escapeAttr(meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`);
-        const pageUrl = escapeAttr(`${origin}/watch/${watchSeoMatch[1]}`);
-        const pageImg = escapeAttr(meta.image || `${origin}/og-banner.jpg`);
-        html = html
-          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
-          .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
-          .replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, `$1${pageUrl}$2`)
-          .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, `$1${pageTitle}$2`)
-          .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
-          .replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/i, `$1${pageUrl}$2`)
-          .replace(/(<meta\s+property="og:image"\s+content=")[^"]*(")/i, `$1${pageImg}$2`)
-          .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, `$1${pageTitle}$2`)
-          .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, `$1${pageDesc}$2`)
-          .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i, `$1${pageImg}$2`);
-        content = Buffer.from(html, "utf8");
+        content = Buffer.from(
+          injectSeoMeta(content.toString("utf8"), {
+            title: `Watch ${meta.title} — Ani3Lix`,
+            description: meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`,
+            url: `${origin}/watch/${watchSeoMatch[1]}`,
+            image: meta.image || `${origin}/og-banner.jpg`,
+          }),
+          "utf8"
+        );
+      }
+    } else if (playlistSeoMatch && CLOUD_ENABLED) {
+      const plId = playlistSeoMatch[1];
+      let pl = getCached(`playlist:${plId}`);
+      if (!pl) {
+        const raw = await redisCmd(["GET", `ani3lix:playlist:${plId}`]);
+        if (raw) {
+          try {
+            pl = JSON.parse(raw);
+            setCached(`playlist:${plId}`, pl, 300_000);
+          } catch {}
+        }
+      }
+      if (pl?.name) {
+        const firstCover =
+          pl.items?.[0]?.coverImage?.extraLarge ||
+          pl.items?.[0]?.coverImage?.large ||
+          `${origin}/og-banner.jpg`;
+        content = Buffer.from(
+          injectSeoMeta(content.toString("utf8"), {
+            title: `${pl.name} — Ani3Lix Playlist`,
+            description: `${pl.items?.length || 0} anime curated by ${pl.author || "Ani3Lix User"} on Ani3Lix.`,
+            url: `${origin}/playlist/${plId}`,
+            image: firstCover,
+          }),
+          "utf8"
+        );
       }
     }
   }
@@ -3480,7 +3518,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, applySecurityHeaders({ "Content-Type": "application/xml; charset=utf-8" }));
         return res.end(cachedXml);
       }
-      const urls = new Set(["/", "/browse", "/schedule"]);
+      const urls = new Set(["/", "/browse", "/schedule", "/about", "/faq", "/dmca", "/privacy", "/terms"]);
       const homeData = await getCachedPersistent("anilist:home", 60 * 60_000);
       if (homeData) {
         for (const list of [

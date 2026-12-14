@@ -164,7 +164,7 @@ function mergeEpisode(anilistId, ep, meta, audio) {
   return {
     id: `watch/reanime/${anilistId}/${audio}/reanime-${number}`,
     number,
-    title: meta?.title?.en || meta?.title?.["x-jat"] || (typeof ep.title === "object" ? (ep.title?.en || ep.title?.["x-jat"] || ep.title?.ja) : ep.title) || `Episode ${number}`,
+    title: meta?.title?.en || meta?.title?.["x-jat"] || ep.title || `Episode ${number}`,
     titleJapanese: meta?.title?.ja || ep.title_japanese || null,
     titleRomanji: meta?.title?.["x-jat"] || ep.title_romanji || null,
     image: meta?.image || ep.thumbnail || null,

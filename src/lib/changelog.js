@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.5";
+export const APP_VERSION = "2.3.6";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.6",
+    date: "2026-12-14",
+    title: "Fix Neon DB Cold-Start Recovery for Chat & Live Pulse",
+    changes: [
+      { type: "Fixed", text: "Cleared rejected Neon initPromise on transient boot timeouts and moved DB init inside redisCmd error handling so Global Chat, Live Pulse, Reactions, and Cloud Sync recover automatically." },
+    ],
+  },
   {
     version: "2.3.5",
     date: "2026-12-14",

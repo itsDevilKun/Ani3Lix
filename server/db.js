@@ -20,7 +20,7 @@ function getPool() {
       connectionString: DATABASE_URL,
       max: 5,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 15_000,
       ssl: isLocal ? false : { rejectUnauthorized: false },
     });
     pool.on("error", (err) => {
@@ -200,7 +200,10 @@ export async function initDatabase() {
       );
     `);
     await migrateFromUpstashIfNeeded(db);
-  })();
+  })().catch((err) => {
+    initPromise = null;
+    throw err;
+  });
 
   return initPromise;
 }
@@ -210,11 +213,11 @@ export async function redisCmd(command) {
   if (DB_BACKEND === "upstash") return upstashCmd(command);
   if (DB_BACKEND !== "neon") return null;
 
-  await initDatabase();
-  const db = getPool();
   const op = String(command[0] || "").toUpperCase();
 
   try {
+    await initDatabase();
+    const db = getPool();
     if (op === "GET") {
       const key = String(command[1]);
       const res = await db.query("SELECT value, expires_at FROM ani3lix_kv WHERE key = $1", [key]);

@@ -20,6 +20,7 @@ const ROOT_DIR = join(__dir, "..");
 const DIST_DIR = resolve(ROOT_DIR, "dist");
 
 const PORT = Number(process.env.PORT) || 4001;
+const INDEXNOW_KEY = (process.env.INDEXNOW_KEY || "").trim();
 const ANIVEXA_API_URL = process.env.ANIVEXA_API_URL
   ? process.env.ANIVEXA_API_URL.replace(/\/+$/, "")
   : null;
@@ -2729,11 +2730,17 @@ async function serveStaticDist(res, pathname, req) {
   const ext = extname(filePath);
   let content = readFileSync(filePath);
 
-function injectSeoMeta(html, { title, description, url, image }) {
+function injectSeoMeta(html, { title, description, url, image, h1Text, bodySummary }) {
   const t = escapeAttr(title);
   const d = escapeAttr(description);
   const u = escapeAttr(url);
   const img = escapeAttr(image);
+  const h1 = escapeHtml(h1Text || title);
+  const srStyle =
+    "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
+  const summaryHtml = bodySummary
+    ? `\n      <p style="${srStyle}">${escapeHtml(bodySummary)}</p>`
+    : "";
   return html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
     .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${d}$2`)
@@ -2744,22 +2751,88 @@ function injectSeoMeta(html, { title, description, url, image }) {
     .replace(/(<meta\s+property="og:image"\s+content=")[^"]*(")/i, `$1${img}$2`)
     .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, `$1${t}$2`)
     .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, `$1${d}$2`)
-    .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i, `$1${img}$2`);
+    .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/i, `$1${img}$2`)
+    .replace(
+      /<h1\b[^>]*>[\s\S]*?<\/h1>/i,
+      `<h1 style="${srStyle}">${h1}</h1>${summaryHtml}`
+    );
+}
+
+const STATIC_ROUTE_SEO = {
+  "/browse": {
+    title: "Browse & Filter Anime Catalog — Ani3Lix",
+    description: "Search and filter thousands of subbed and dubbed anime, seasonal hits, and movies by genre, year, and format on Ani3Lix.",
+    h1Text: "Browse & Filter HD Anime Catalog — Ani3Lix",
+  },
+  "/schedule": {
+    title: "7-Day Anime Airing Schedule — Ani3Lix",
+    description: "Live countdowns and weekly airing times for currently airing seasonal anime episodes on Ani3Lix.",
+    h1Text: "7-Day Anime Airing Schedule & Countdowns — Ani3Lix",
+  },
+  "/about": {
+    title: "About Ani3Lix — Modern Anime Streaming",
+    description: "Learn about Ani3Lix features: 13-provider multi-source fallback, AniSkip, AniList OAuth sync, and Liquid Glass UI.",
+    h1Text: "About Ani3Lix — Liquid Glass Anime Streaming",
+  },
+  "/faq": {
+    title: "Frequently Asked Questions (FAQ) — Ani3Lix",
+    description: "Answers to common questions about Ani3Lix streaming, providers, AniList sync, subtitles, and PWA installation.",
+    h1Text: "Ani3Lix Frequently Asked Questions (FAQ)",
+  },
+  "/dmca": {
+    title: "DMCA & Copyright Disclaimer — Ani3Lix",
+    description: "DMCA notice and copyright compliance information for Ani3Lix.",
+    h1Text: "DMCA & Copyright Disclaimer — Ani3Lix",
+  },
+  "/privacy": {
+    title: "Privacy Policy — Ani3Lix",
+    description: "Privacy Policy detailing how Ani3Lix handles local storage, AniList OAuth, and optional cloud sync.",
+    h1Text: "Privacy Policy — Ani3Lix",
+  },
+  "/terms": {
+    title: "Terms of Service — Ani3Lix",
+    description: "Terms of Service for using the Ani3Lix web application.",
+    h1Text: "Terms of Service — Ani3Lix",
+  },
+};
+
+async function notifyIndexNow(paths = []) {
+  if (!INDEXNOW_KEY || !paths.length) return;
+  const origin = (process.env.PUBLIC_SITE_URL || "https://ani3lix.cv").replace(/\/+$/, "");
+  const host = new URL(origin).host;
+  const urlList = [...new Set(paths)].slice(0, 100).map((p) => (p.startsWith("http") ? p : `${origin}${p}`));
+  try {
+    await fetch("https://api.indexnow.org/indexnow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        host,
+        key: INDEXNOW_KEY,
+        keyLocation: `${origin}/${INDEXNOW_KEY}.txt`,
+        urlList,
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {}
 }
 
   if (ext === ".html") {
     const origin = getRequestOrigin(req);
+    const cleanPath = pathname.replace(/\/+$/, "") || "/";
     const watchSeoMatch = pathname.match(/^\/(?:watch|anime)\/(\d+)\/?$/);
     const playlistSeoMatch = pathname.match(/^\/playlist\/([a-zA-Z0-9_-]{4,24})\/?$/);
     if (watchSeoMatch) {
       const meta = await fetchAnimeSeoMeta(watchSeoMatch[1]);
       if (meta) {
+        const desc = meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`;
         content = Buffer.from(
           injectSeoMeta(content.toString("utf8"), {
             title: `Watch ${meta.title} — Ani3Lix`,
-            description: meta.description || `Watch ${meta.title} in HD Sub & Dub on Ani3Lix.`,
+            description: desc,
             url: `${origin}/watch/${watchSeoMatch[1]}`,
             image: meta.image || `${origin}/og-banner.jpg`,
+            h1Text: `Watch ${meta.title} Online Free (Sub & Dub) — Ani3Lix`,
+            bodySummary: desc,
           }),
           "utf8"
         );
@@ -2781,16 +2854,32 @@ function injectSeoMeta(html, { title, description, url, image }) {
           pl.items?.[0]?.coverImage?.extraLarge ||
           pl.items?.[0]?.coverImage?.large ||
           `${origin}/og-banner.jpg`;
+        const desc = `${pl.items?.length || 0} anime curated by ${pl.author || "Ani3Lix User"} on Ani3Lix.`;
         content = Buffer.from(
           injectSeoMeta(content.toString("utf8"), {
             title: `${pl.name} — Ani3Lix Playlist`,
-            description: `${pl.items?.length || 0} anime curated by ${pl.author || "Ani3Lix User"} on Ani3Lix.`,
+            description: desc,
             url: `${origin}/playlist/${plId}`,
             image: firstCover,
+            h1Text: `${pl.name} — Curated Anime Playlist on Ani3Lix`,
+            bodySummary: desc,
           }),
           "utf8"
         );
       }
+    } else if (STATIC_ROUTE_SEO[cleanPath]) {
+      const seo = STATIC_ROUTE_SEO[cleanPath];
+      content = Buffer.from(
+        injectSeoMeta(content.toString("utf8"), {
+          title: seo.title,
+          description: seo.description,
+          url: `${origin}${cleanPath}`,
+          image: `${origin}/og-banner.jpg`,
+          h1Text: seo.h1Text,
+          bodySummary: seo.description,
+        }),
+        "utf8"
+      );
     }
   }
 
@@ -3518,6 +3607,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, applySecurityHeaders({ "Content-Type": "text/plain; charset=utf-8" }));
       return res.end(body);
     }
+    if (INDEXNOW_KEY && pathname === `/${INDEXNOW_KEY}.txt`) {
+      res.writeHead(200, applySecurityHeaders({ "Content-Type": "text/plain; charset=utf-8" }));
+      return res.end(INDEXNOW_KEY);
+    }
     if (pathname === "/sitemap.xml") {
       const origin = getRequestOrigin(req);
       const cachedXml = getCached(`sitemap:${origin}`);
@@ -3525,7 +3618,23 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, applySecurityHeaders({ "Content-Type": "application/xml; charset=utf-8" }));
         return res.end(cachedXml);
       }
-      const urls = new Set(["/", "/browse", "/schedule", "/about", "/faq", "/dmca", "/privacy", "/terms"]);
+      const urls = new Set([
+        "/",
+        "/browse",
+        "/browse?sort=TRENDING_DESC",
+        "/browse?format=MOVIE",
+        "/browse?genre=Action",
+        "/browse?genre=Romance",
+        "/browse?genre=Fantasy",
+        "/browse?genre=Comedy",
+        "/browse?genre=Adventure",
+        "/schedule",
+        "/about",
+        "/faq",
+        "/dmca",
+        "/privacy",
+        "/terms",
+      ]);
       const homeData = await getCachedPersistent("anilist:home", 60 * 60_000);
       if (homeData) {
         for (const list of [

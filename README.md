@@ -7,7 +7,7 @@
 **Modern Liquid Glass Anime Streaming Web App**
 
 [![Live Site](https://img.shields.io/badge/Live-ani3lix.cv-e11d48?style=for-the-badge)](https://ani3lix.cv/)
-[![Version](https://img.shields.io/badge/Version-2.3.4-18181b?style=for-the-badge)](./src/lib/changelog.js)
+[![Version](https://img.shields.io/badge/Version-2.3.5-18181b?style=for-the-badge)](./src/lib/changelog.js)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-16a34a?style=for-the-badge)](https://nodejs.org/)
 
 </div>
@@ -104,6 +104,7 @@ pnpm start
 |---|---|---|
 | `DATABASE_URL` | — | **Recommended:** Neon PostgreSQL connection string (auto-creates tables on boot) |
 | `PUBLIC_SITE_URL` | `https://ani3lix.cv` | Canonical site URL used in Telegram posts, broadcasts, and SEO routes |
+| `INDEXNOW_KEY` | — | Optional IndexNow API key for instant Bing/DuckDuckGo/Yandex indexing (`/<key>.txt`) |
 | `AUTH_SECRET` | *(auto)* | Optional HMAC secret for signing Cloud Account session tokens |
 | `ANILIST_CLIENT_ID` | — | AniList OAuth Client ID for 1-click user login & progress sync |
 | `CACHE_ENABLED` | `true` | Enables Anivexa-API in-memory & disk caching |

@@ -1,9 +1,19 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.4";
+export const APP_VERSION = "2.3.5";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.5",
+    date: "2026-12-14",
+    title: "SSR SEO Reach, Route Meta & IndexNow Support",
+    changes: [
+      { type: "Added", text: "Server-side <h1>, canonical, and meta tags for /browse, /schedule, /about, /faq, /dmca, /privacy, /terms, /watch/:id, and /playlist/:id." },
+      { type: "Added", text: "IndexNow verification key route (/<INDEXNOW_KEY>.txt) and helper for instant Bing/DuckDuckGo indexing." },
+      { type: "Improved", text: "Expanded /sitemap.xml with popular genre, trending, and movie catalog discovery pages." },
+    ],
+  },
   {
     version: "2.3.4",
     date: "2026-12-13",

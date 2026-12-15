@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.6";
+export const APP_VERSION = "2.3.7";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.7",
+    date: "2026-12-15",
+    title: "Chrome/Safari Subtitle Fix & Liquid Glass Toggle",
+    changes: [
+      { type: "Fixed", text: "Fixed subtitle overlay z-index (z-25 -> z-20), added direct browser subtitle fetch fallback for Cloudflare-protected CDNs, and added WebVTT Blob <track> fallback for iOS Safari native fullscreen." },
+      { type: "Added", text: "Added a 'Liquid Glass UI' toggle in Settings so users can switch to a clean Flat Dark theme anytime." },
+    ],
+  },
   {
     version: "2.3.6",
     date: "2026-12-14",

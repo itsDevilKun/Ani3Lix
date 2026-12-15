@@ -202,6 +202,8 @@ export default function VideoPlayer({
     return idx >= 0 ? idx : vttSubtitles.length > 0 ? 0 : -1;
   });
   const [cues, setCues] = useState([]);
+  const [vttBlobUrl, setVttBlobUrl] = useState("");
+  const [nativeFsActive, setNativeFsActive] = useState(false);
 
   const useEmbed = !source && Boolean(embed?.url);
   const proxiedUrl = source
@@ -222,15 +224,48 @@ export default function VideoPlayer({
     }
     let cancelled = false;
     const subHeaders = subObj.headers || source?.headers || {};
+
+    const fetchSubText = async (targetUrl) => {
+      const hasCustomHeaders = Boolean(subHeaders?.Referer || subHeaders?.referer || subHeaders?.Origin || subHeaders?.origin);
+      // Try direct browser fetch first when no custom Referer/Origin is required (bypasses Cloudflare datacenter blocks)
+      if (!hasCustomHeaders && !targetUrl.startsWith("/api/")) {
+        try {
+          const direct = await fetch(targetUrl);
+          if (direct.ok) {
+            const txt = await direct.text();
+            if (txt && !/^\s*<!doctype|^\s*<html/i.test(txt)) return txt;
+          }
+        } catch {}
+      }
+      // Fallback via server proxy (with Referer/Origin)
+      try {
+        const proxied = await fetch(buildProxyStreamUrl(targetUrl, subHeaders));
+        if (proxied.ok) {
+          const txt = await proxied.text();
+          if (txt && !/^\s*<!doctype|^\s*<html/i.test(txt)) return txt;
+        }
+      } catch {}
+      // Last resort: try direct fetch even if headers were provided (CORS-open CDNs)
+      if (hasCustomHeaders && !targetUrl.startsWith("/api/")) {
+        try {
+          const direct = await fetch(targetUrl);
+          if (direct.ok) {
+            const txt = await direct.text();
+            if (txt && !/^\s*<!doctype|^\s*<html/i.test(txt)) return txt;
+          }
+        } catch {}
+      }
+      return "";
+    };
+
     (async () => {
       try {
-        const res = await fetch(buildProxyStreamUrl(subObj.url, subHeaders));
-        if (!res.ok) {
-          if (!cancelled) setCues([]);
+        const txt = await fetchSubText(subObj.url);
+        if (cancelled) return;
+        if (!txt) {
+          setCues([]);
           return;
         }
-        const txt = await res.text();
-        if (cancelled) return;
         if (txt.trimStart().startsWith("#EXTM3U")) {
           const segUrls = txt
             .split(/\r?\n/)
@@ -247,12 +282,8 @@ export default function VideoPlayer({
           const allCues = [];
           for (const segUrl of segUrls) {
             if (cancelled) return;
-            try {
-              const segRes = await fetch(buildProxyStreamUrl(segUrl, subHeaders));
-              if (!segRes.ok) continue;
-              const segTxt = await segRes.text();
-              allCues.push(...parseSubtitleText(segTxt));
-            } catch {}
+            const segTxt = await fetchSubText(segUrl);
+            if (segTxt) allCues.push(...parseSubtitleText(segTxt));
           }
           if (!cancelled) setCues(allCues);
         } else {
@@ -266,6 +297,50 @@ export default function VideoPlayer({
       cancelled = true;
     };
   }, [activeSub, vttSubtitles, useEmbed, source?.headers]);
+
+  // Build WebVTT Blob URL for iOS Safari native fullscreen <track> fallback
+  useEffect(() => {
+    if (!cues.length) {
+      setVttBlobUrl("");
+      return;
+    }
+    const fmtVtt = (sec) => {
+      const s = Math.max(0, sec - subDelay);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const rem = (s % 60).toFixed(3).padStart(6, "0");
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${rem}`;
+    };
+    const vtt = [
+      "WEBVTT\n",
+      ...cues.map((c, i) => `${i + 1}\n${fmtVtt(c.start)} --> ${fmtVtt(c.end)}\n${c.text}\n`),
+    ].join("\n");
+    const blobUrl = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    setVttBlobUrl(blobUrl);
+    return () => URL.revokeObjectURL(blobUrl);
+  }, [cues, subDelay]);
+
+  // Toggle native <track> mode on iOS Safari native fullscreen
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onBeginFs = () => setNativeFsActive(true);
+    const onEndFs = () => setNativeFsActive(false);
+    video.addEventListener("webkitbeginfullscreen", onBeginFs);
+    video.addEventListener("webkitendfullscreen", onEndFs);
+    return () => {
+      video.removeEventListener("webkitbeginfullscreen", onBeginFs);
+      video.removeEventListener("webkitendfullscreen", onEndFs);
+    };
+  }, [proxiedUrl]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video?.textTracks?.length) return;
+    for (let i = 0; i < video.textTracks.length; i++) {
+      video.textTracks[i].mode = nativeFsActive ? "showing" : "hidden";
+    }
+  }, [nativeFsActive, vttBlobUrl]);
 
   const scheduleHide = (isPlayingNow = playing) => {
     clearTimeout(hideTimerRef.current);
@@ -861,7 +936,17 @@ export default function VideoPlayer({
               }}
               style={{ filter: brightness !== 1 ? `brightness(${brightness})` : undefined }}
               className={`h-full w-full bg-black ${fitClass}`}
-            />
+            >
+              {vttBlobUrl && activeSub >= 0 && (
+                <track
+                  kind="subtitles"
+                  src={vttBlobUrl}
+                  srcLang={vttSubtitles[activeSub]?.lang || "en"}
+                  label={vttSubtitles[activeSub]?.label || "Subtitles"}
+                  default
+                />
+              )}
+            </video>
 
             {/* Rendered HTML Subtitle Overlay */}
             {cues.length > 0 && (() => {
@@ -890,7 +975,7 @@ export default function VideoPlayer({
                   : "rounded-md bg-black/75 px-2.5 py-1 shadow-md";
               return (
                 <div
-                  className={`pointer-events-none absolute inset-x-4 z-25 flex flex-col items-center gap-1 text-center transition-all ${bottomClass}`}
+                  className={`pointer-events-none absolute inset-x-4 z-20 flex flex-col items-center gap-1 text-center transition-all ${bottomClass}`}
                 >
                   {activeCues.map((c, idx) => (
                     <span

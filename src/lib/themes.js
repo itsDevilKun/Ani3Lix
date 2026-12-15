@@ -277,9 +277,10 @@ export function getUiPrefs() {
     return {
       blur: ["low", "normal", "high"].includes(raw.blur) ? raw.blur : "normal",
       orbs: typeof raw.orbs === "boolean" ? raw.orbs : true,
+      liquidGlass: typeof raw.liquidGlass === "boolean" ? raw.liquidGlass : true,
     };
   } catch {
-    return { blur: "normal", orbs: true };
+    return { blur: "normal", orbs: true, liquidGlass: true };
   }
 }
 
@@ -289,6 +290,7 @@ export function applyUiPrefs(patch = {}) {
   const blurPx = next.blur === "low" ? "8px" : next.blur === "high" ? "38px" : "24px";
   root.style.setProperty("--glass-blur", blurPx);
   root.style.setProperty("--orb-opacity", next.orbs ? "1" : "0");
+  root.classList.toggle("no-glass", !next.liquidGlass);
   try {
     localStorage.setItem(UI_PREFS_KEY, JSON.stringify(next));
   } catch {}

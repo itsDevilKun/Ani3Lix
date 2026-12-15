@@ -188,31 +188,53 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
 
           <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
             <div>
-              <p className="text-sm font-semibold text-white">Glass Blur</p>
-              <p className="text-xs text-zinc-400">Adjust frosted glass intensity</p>
+              <p className="text-sm font-semibold text-white">Liquid Glass UI</p>
+              <p className="text-xs text-zinc-400">Turn off frosted glass &amp; highlights for a clean flat dark look</p>
             </div>
-            <div className="flex items-center gap-1 rounded-full glass-pill p-1">
-              {[
-                { id: "low", label: "Minimal" },
-                { id: "normal", label: "Balanced" },
-                { id: "high", label: "Ultra" },
-              ].map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => {
-                    setUiPrefs(applyUiPrefs({ blur: b.id }));
-                    notify(`Glass blur set to ${b.label}`);
-                  }}
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-                    uiPrefs.blur === b.id ? "glass-pill-active text-white" : "text-zinc-300 hover:text-white"
-                  }`}
-                >
-                  {b.label}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = applyUiPrefs({ liquidGlass: !uiPrefs.liquidGlass });
+                setUiPrefs(next);
+                notify(`Liquid Glass UI ${next.liquidGlass ? "enabled" : "disabled (Flat Dark)"}`);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                uiPrefs.liquidGlass ? "glass-pill-active text-white" : "glass-pill text-zinc-300"
+              }`}
+            >
+              {uiPrefs.liquidGlass ? "On" : "Off (Flat)"}
+            </button>
           </div>
+
+          {uiPrefs.liquidGlass && (
+            <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+              <div>
+                <p className="text-sm font-semibold text-white">Glass Blur</p>
+                <p className="text-xs text-zinc-400">Adjust frosted glass intensity</p>
+              </div>
+              <div className="flex items-center gap-1 rounded-full glass-pill p-1">
+                {[
+                  { id: "low", label: "Minimal" },
+                  { id: "normal", label: "Balanced" },
+                  { id: "high", label: "Ultra" },
+                ].map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setUiPrefs(applyUiPrefs({ blur: b.id }));
+                      notify(`Glass blur set to ${b.label}`);
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                      uiPrefs.blur === b.id ? "glass-pill-active text-white" : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-3 pt-2.5">
             <div className="flex items-center gap-2">

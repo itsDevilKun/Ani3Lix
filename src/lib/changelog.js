@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.8";
+export const APP_VERSION = "2.3.9";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.9",
+    date: "2026-12-15",
+    title: "Cloudflare Edge Caching Headers",
+    changes: [
+      { type: "Improved", text: "Added immutable 1-year Cache-Control headers for hashed /assets/* bundles and 24h caching for icons/banners to maximize Cloudflare CDN offloading." },
+    ],
+  },
   {
     version: "2.3.8",
     date: "2026-12-15",

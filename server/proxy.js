@@ -2887,10 +2887,20 @@ async function notifyIndexNow(paths = []) {
     }
   }
 
+  const cacheControl =
+    ext === ".html"
+      ? "no-cache"
+      : pathname.startsWith("/assets/")
+      ? "public, max-age=31536000, immutable"
+      : "public, max-age=86400";
+
   res.writeHead(
     200,
     applySecurityHeaders(
-      { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" },
+      {
+        "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+        "Cache-Control": cacheControl,
+      },
       ext === ".html"
     )
   );

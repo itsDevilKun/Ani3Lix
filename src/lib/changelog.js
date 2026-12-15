@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.7";
+export const APP_VERSION = "2.3.8";
 
 export const CHANGELOG = [
+  {
+    version: "2.3.8",
+    date: "2026-12-15",
+    title: "Fix Reanime & Fernbucket Subtitle Referer (404 Fix)",
+    changes: [
+      { type: "Fixed", text: "Attached required flixcloud.cc Referer/Origin headers to Reanime & fernbucket.cc subtitle requests so .ass/.srt/.vtt subtitles load instead of returning 404." },
+    ],
+  },
   {
     version: "2.3.7",
     date: "2026-12-15",

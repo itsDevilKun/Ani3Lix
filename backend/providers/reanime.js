@@ -269,6 +269,15 @@ async function handleWatch3(anilistId, audio, epNum, origin) {
     return json3({ error: e.message, "Raw-ERROR": e.rawBody ?? null, stack: e.stack }, e.status ?? 500);
   }
   const { title: title2, slug, watchData, stream, server, servers, streams, failedServers } = resolved;
+  const flixSubHeaders = { Referer: `${FLIX}/`, Origin: FLIX };
+  const addSubHeaders = (list) =>
+    Array.isArray(list)
+      ? list.map((sub) =>
+          sub && typeof sub === "object"
+            ? { ...sub, headers: sub.headers || flixSubHeaders }
+            : sub
+        )
+      : [];
   const seenStreamUrls = new Set();
   const cleanStreams = streams.map(({ server: source, stream: item, index }) => ({
     server: source.serverName,
@@ -279,7 +288,7 @@ async function handleWatch3(anilistId, audio, epNum, origin) {
     embed: source.dataLink,
     key: item.key ?? null,
     playlist_key: item.playlist_key ?? item.key ?? null,
-    subtitles: item.subtitles ?? [],
+    subtitles: addSubHeaders(item.subtitles),
     thumbnails_vtt: item.thumbnails_vtt ?? null,
     video_title: item.video_title ?? null,
     intro: item.intro_chapter ?? null,
@@ -298,7 +307,7 @@ async function handleWatch3(anilistId, audio, epNum, origin) {
     server,
     stream_url: stream.url,
     streams: cleanStreams,
-    subtitles: stream.subtitles,
+    subtitles: addSubHeaders(stream.subtitles),
     thumbnails_vtt: stream.thumbnails_vtt,
     video_title: stream.video_title,
     intro: stream.intro_chapter,

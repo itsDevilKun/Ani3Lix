@@ -2382,8 +2382,12 @@ async function handleStreamProxy(req, res, urlObj) {
   const rawUrl = urlObj.searchParams.get("url");
   if (!rawUrl) return sendJson(res, 400, { error: "Missing url parameter" });
 
-  const referer = urlObj.searchParams.get("referer") || "";
-  const origin = urlObj.searchParams.get("origin") || "";
+  let referer = urlObj.searchParams.get("referer") || "";
+  let origin = urlObj.searchParams.get("origin") || "";
+  if (!referer && /^https?:\/\/([^/]+\.)?fernbucket\.cc\//i.test(rawUrl)) {
+    referer = "https://flixcloud.cc/";
+    if (!origin) origin = "https://flixcloud.cc";
+  }
 
   let upstream, finalUrl;
   try {

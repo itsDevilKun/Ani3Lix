@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.5.0";
+export const APP_VERSION = "2.5.1";
 
 export const CHANGELOG = [
+  {
+    version: "2.5.1",
+    date: "2026-12-16",
+    title: "Persistent Daily Peak Active User Counter",
+    changes: [
+      { type: "Fixed", text: "Persisted daily peak active users in Neon PostgreSQL so Peak Today no longer resets across Railway deploys or restarts." },
+    ],
+  },
   {
     version: "2.5.0",
     date: "2026-12-16",

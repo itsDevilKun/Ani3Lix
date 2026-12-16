@@ -67,18 +67,43 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+let peakLoadedDay = "";
+
+async function syncPeakTodayFromDb(dayKey = peakDayKey) {
+  if (!CLOUD_ENABLED || peakLoadedDay === dayKey) return;
+  peakLoadedDay = dayKey;
+  try {
+    const raw = await redisCmd(["GET", `ani3lix:stats:peak:${dayKey}`]);
+    const saved = Number(raw) || 0;
+    if (dayKey === peakDayKey && saved > peakActiveToday) {
+      peakActiveToday = saved;
+    }
+  } catch {}
+}
+
+function persistPeakToday(dayKey, val) {
+  if (!CLOUD_ENABLED) return;
+  redisCmd(["SET", `ani3lix:stats:peak:${dayKey}`, String(val), "EX", 172800]).catch(() => {});
+}
+
 function pruneAndCountActiveUsers() {
   const now = Date.now();
   const todayKey = new Date(now).toISOString().slice(0, 10);
   if (todayKey !== peakDayKey) {
     peakDayKey = todayKey;
     peakActiveToday = 0;
+    syncPeakTodayFromDb(todayKey);
+  } else if (peakLoadedDay !== todayKey) {
+    syncPeakTodayFromDb(todayKey);
   }
   for (const [sid, ts] of activeSessions.entries()) {
     if (now - ts > ACTIVE_WINDOW_MS) activeSessions.delete(sid);
   }
   const count = activeSessions.size;
-  if (count > peakActiveToday) peakActiveToday = count;
+  if (count > peakActiveToday) {
+    peakActiveToday = count;
+    persistPeakToday(peakDayKey, peakActiveToday);
+  }
   return count;
 }
 

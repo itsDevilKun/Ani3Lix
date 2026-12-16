@@ -188,6 +188,8 @@ export default function VideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const showSettingsRef = useRef(showSettings);
+  showSettingsRef.current = showSettings;
   const [seekToast, setSeekToast] = useState(null);
   const [brightness, setBrightness] = useState(1);
   const [gestureHud, setGestureHud] = useState(null);
@@ -342,15 +344,20 @@ export default function VideoPlayer({
     }
   }, [nativeFsActive, vttBlobUrl]);
 
-  const scheduleHide = (isPlayingNow = playing) => {
+  const isVideoPlaying = () => {
+    const v = videoRef.current;
+    return Boolean(v && !v.paused && !v.ended);
+  };
+
+  const scheduleHide = (isPlayingNow = isVideoPlaying()) => {
     clearTimeout(hideTimerRef.current);
-    if (!isPlayingNow || showSettings) return;
+    if (!isPlayingNow || showSettingsRef.current) return;
     hideTimerRef.current = setTimeout(() => setShowControls(false), 3200);
   };
 
   const revealControls = () => {
     setShowControls(true);
-    scheduleHide(playing);
+    scheduleHide(isVideoPlaying());
   };
 
   useEffect(() => {
@@ -883,6 +890,7 @@ export default function VideoPlayer({
                 setPlaying(true);
                 setBuffering(false);
                 scheduleHide(true);
+                window.dispatchEvent(new CustomEvent("ani3lix:video-play"));
               }}
               onPause={() => {
                 setPlaying(false);

@@ -27,6 +27,7 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const listEndRef = useRef(null);
+  const drawerRef = useRef(null);
 
   const latestWatched = open ? getHistory()[0] : null;
 
@@ -77,6 +78,22 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
       listEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages.length, open, tab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e) => {
+      if (drawerRef.current && !drawerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onVideoPlay = () => setOpen(false);
+    document.addEventListener("pointerdown", onOutside);
+    window.addEventListener("ani3lix:video-play", onVideoPlay);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside);
+      window.removeEventListener("ani3lix:video-play", onVideoPlay);
+    };
+  }, [open]);
 
   async function handleSend(e) {
     e?.preventDefault();
@@ -138,7 +155,11 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
           <MessageCircle className="h-4 w-4 text-violet-300" />
           <span className="hidden sm:inline">Global Chat</span>
           {activeUsers > 0 && (
-            <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">
+            <span
+              title={`${activeUsers} online now`}
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300"
+            >
+              <Users className="h-2.5 w-2.5" />
               {activeUsers}
             </span>
           )}
@@ -147,7 +168,10 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
 
       {/* Glass Drawer */}
       {open && (
-        <div className="fixed bottom-20 left-3 right-3 sm:right-auto z-50 md:bottom-6 md:left-6 w-auto sm:w-96 max-h-[72vh] flex flex-col rounded-3xl glass-menu border border-white/20 shadow-2xl overflow-hidden">
+        <div
+          ref={drawerRef}
+          className="fixed bottom-20 left-3 right-3 sm:right-auto z-50 md:bottom-6 md:left-6 w-auto sm:w-96 max-h-[72vh] flex flex-col rounded-3xl glass-menu border border-white/20 shadow-2xl overflow-hidden"
+        >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
             <div className="flex items-center gap-1.5">

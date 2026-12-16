@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.4.1";
+export const APP_VERSION = "2.4.2";
 
 export const CHANGELOG = [
+  {
+    version: "2.4.2",
+    date: "2026-12-16",
+    title: "Player Overlay Auto-Hide & Live Chat UX Fixes",
+    changes: [
+      { type: "Fixed", text: "Fixed video controls overlay staying visible after keyboard/seek skips by reading live video playback state instead of stale closure state." },
+      { type: "Improved", text: "Global Chat drawer now auto-closes when clicking outside or starting video playback, and clarifies the live online user badge." },
+    ],
+  },
   {
     version: "2.4.1",
     date: "2026-12-16",

@@ -7,7 +7,7 @@
 **Modern Liquid Glass Anime Streaming Web App**
 
 [![Live Site](https://img.shields.io/badge/Live-ani3lix.cv-e11d48?style=for-the-badge)](https://ani3lix.cv/)
-[![Version](https://img.shields.io/badge/Version-2.3.9-18181b?style=for-the-badge)](./src/lib/changelog.js)
+[![Version](https://img.shields.io/badge/Version-2.4.0-18181b?style=for-the-badge)](./src/lib/changelog.js)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-16a34a?style=for-the-badge)](https://nodejs.org/)
 
 </div>
@@ -116,6 +116,7 @@ pnpm start
 | `DISQUS_SHORTNAME` | — | Optional Disqus shortname (fallback when Giscus is not set) |
 | `AD_ENABLED` | `true` | Set to `false` to disable all ad slots globally |
 | `AD_NATIVE_HTML` / `AD_BANNER_TOP_HTML` / `AD_BANNER_FOOTER_HTML` / `AD_HEAD_SCRIPT` | — | Optional ad slot HTML/script snippets |
+| `SITE_ANNOUNCEMENT` | — | Optional fallback Home page announcement banner (`Message \| https://link`); live updates via `/siteannounce` in Telegram bot |
 | `SUPPORT_URL` | — | Optional donation/support link in the footer |
 | `ANIVEXA_API_URL` | *(embedded)* | Optional external Anivexa-API URL |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | — | Legacy fallback / one-time migration source into Neon on first boot |

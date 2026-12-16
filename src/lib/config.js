@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 export const DEFAULT_SITE_CONFIG = {
   adEnabled: false,
+  announcement: null,
   bannerTopHtml: "",
   bannerFooterHtml: "",
   nativeHtml: "",

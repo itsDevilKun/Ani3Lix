@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.3.9";
+export const APP_VERSION = "2.4.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.4.0",
+    date: "2026-12-16",
+    title: "Home Announcement Banner & Telegram Site Banner Controls",
+    changes: [
+      { type: "Added", text: "Dismissible Announcement banner at the top of the Home page with optional CTA link." },
+      { type: "Added", text: "Manage live site announcements via Telegram Admin Bot (/siteannounce & /admin → Broadcast → Site Banner) persisted in Neon PostgreSQL, with SITE_ANNOUNCEMENT env var fallback." },
+    ],
+  },
   {
     version: "2.3.9",
     date: "2026-12-15",

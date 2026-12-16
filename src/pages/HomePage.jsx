@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X, Play } from "lucide-react";
+import { Flame, Sparkles, Trophy, Calendar, Clock, ChevronRight, AlertTriangle, Radio, Film, BellRing, X, Play, Megaphone, ExternalLink } from "lucide-react";
 import { fetchHome, pickTitle } from "../lib/api";
 import { getHistory, getWatchlist, removeHistoryItem } from "../lib/storage";
-import { useSiteConfig } from "../lib/config";
+import { isSafeHttpUrl, useSiteConfig } from "../lib/config";
 import HeroSpotlight from "../components/HeroSpotlight";
 import AnimeCard from "../components/AnimeCard";
 import AdSlot from "../components/AdSlot";
@@ -65,6 +65,13 @@ export default function HomePage({ navigate }) {
   const [watchlist, setWatchlist] = useState([]);
   const [liveTrending, setLiveTrending] = useState([]);
   const [dismissedAlert, setDismissedAlert] = useState(false);
+  const [dismissedAnnId, setDismissedAnnId] = useState(() => {
+    try {
+      return localStorage.getItem("ani3lix_dismissed_announcement_v1") || "";
+    } catch {
+      return "";
+    }
+  });
   const [rankTab, setRankTab] = useState("topAiring");
 
   useEffect(() => {
@@ -114,9 +121,56 @@ export default function HomePage({ navigate }) {
     ? `${data.season.season.charAt(0) + data.season.season.slice(1).toLowerCase()} ${data.season.year}`
     : "This Season";
 
+  const announcement = siteConfig?.announcement;
+  const showAnnouncement = Boolean(
+    announcement?.text && announcement.id !== dismissedAnnId
+  );
+
   return (
     <div className="space-y-8 sm:space-y-12">
       <h1 className="sr-only">Ani3Lix — Watch HD Anime Online Free (Sub &amp; Dub)</h1>
+      {showAnnouncement && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl glass-panel border border-violet-500/30 px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl glass-pill-active text-white">
+              <Megaphone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <span className="inline-block rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-300 mr-2">
+                Announcement
+              </span>
+              <span className="text-xs sm:text-sm font-medium text-zinc-100 break-words">
+                {announcement.text}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isSafeHttpUrl(announcement.link) && (
+              <a
+                href={announcement.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-full glass-pill-active px-3 py-1.5 text-[11px] font-bold text-white transition hover:brightness-110"
+              >
+                Open <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setDismissedAnnId(announcement.id);
+                try {
+                  localStorage.setItem("ani3lix_dismissed_announcement_v1", announcement.id);
+                } catch {}
+              }}
+              aria-label="Dismiss announcement"
+              className="flex h-7 w-7 items-center justify-center rounded-full glass-pill text-zinc-400 hover:text-white transition"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       <HeroSpotlight items={data?.trending || []} onWatch={(id) => navigate(`/watch/${id}`)} />
 
       {(() => {

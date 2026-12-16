@@ -165,6 +165,64 @@ async function sendTelegramStatsBroadcast() {
 }
 
 let runtimeAdsOverride = null;
+const SITE_ANNOUNCEMENT_KEY = "ani3lix:site_announcement";
+let siteAnnouncementCache; // undefined = not loaded, null = none, object = active
+
+function parseAnnouncementInput(rawText) {
+  const clean = String(rawText || "").trim();
+  if (!clean || /^(clear|off|none|remove)$/i.test(clean)) return null;
+  const parts = clean.split("|").map((s) => s.trim());
+  const text = (parts[0] || "").slice(0, 280);
+  const linkRaw = parts[1] || "";
+  const link = /^https?:\/\//i.test(linkRaw) ? linkRaw.slice(0, 300) : "";
+  if (!text) return null;
+  return {
+    id: `${Date.now()}`,
+    text,
+    link,
+    updatedAt: Date.now(),
+  };
+}
+
+async function getSiteAnnouncement() {
+  if (siteAnnouncementCache !== undefined) return siteAnnouncementCache;
+  if (CLOUD_ENABLED) {
+    try {
+      const raw = await redisCmd(["GET", SITE_ANNOUNCEMENT_KEY]);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.text) {
+          siteAnnouncementCache = parsed;
+          return siteAnnouncementCache;
+        }
+      }
+    } catch {}
+  }
+  const envVal = (process.env.SITE_ANNOUNCEMENT || "").trim();
+  if (envVal) {
+    const parsed = parseAnnouncementInput(envVal);
+    if (parsed) {
+      parsed.id = `env:${envVal.slice(0, 40)}`;
+      siteAnnouncementCache = parsed;
+      return siteAnnouncementCache;
+    }
+  }
+  siteAnnouncementCache = null;
+  return null;
+}
+
+async function setSiteAnnouncement(rawText) {
+  const next = parseAnnouncementInput(rawText);
+  siteAnnouncementCache = next;
+  if (CLOUD_ENABLED) {
+    await redisCmd([
+      "SET",
+      SITE_ANNOUNCEMENT_KEY,
+      next ? JSON.stringify(next) : "",
+    ]);
+  }
+  return next;
+}
 
 async function tgCall(botToken, method, body) {
   try {
@@ -838,7 +896,11 @@ async function buildAdminPanelView(view = "main", note = "") {
         inline_keyboard: [
           [
             { text: "📊 Post Live Stats", callback_data: "adm:bc_stats" },
-            { text: "📝 Custom Message", callback_data: "adm:prompt_announce" },
+            { text: "📝 Channel Announce", callback_data: "adm:prompt_announce" },
+          ],
+          [
+            { text: "📢 Site Banner", callback_data: "adm:prompt_siteannounce" },
+            { text: "🗑 Clear Site Banner", callback_data: "adm:clear_siteannounce" },
           ],
           [{ text: "⬅️ Back to Menu", callback_data: "adm:main" }],
         ],
@@ -1129,6 +1191,20 @@ async function handleTelegramCallbackQuery(botToken, cb) {
       });
       return;
     }
+  } else if (data === "adm:prompt_siteannounce") {
+    pendingAdminInputs.set(userId, { action: "siteannounce", expiresAt: Date.now() + 120_000 });
+    await tgCall(botToken, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: `📢 <b>Set Website Announcement</b>\n\nSend the banner text to show on the Ani3Lix Home page.\nOptional link format: <code>Message text | https://link</code>`,
+      reply_markup: { inline_keyboard: [[{ text: "❌ Cancel", callback_data: "adm:main" }]] },
+    });
+    return;
+  } else if (data === "adm:clear_siteannounce") {
+    await setSiteAnnouncement("clear");
+    view = "broadcast";
+    note = "🗑 Website announcement banner cleared.";
   } else if (data === "adm:system") {
     view = "system";
   } else if (data === "adm:clearcache") {
@@ -1271,6 +1347,16 @@ async function handleTelegramAdminCommand(botToken, msg) {
       });
       return;
     }
+    if (pending.action === "siteannounce") {
+      const saved = await setSiteAnnouncement(text);
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: saved
+          ? `📢 Website announcement is now live:\n\n${saved.text}`
+          : "🗑 Website announcement cleared.",
+      });
+      return;
+    }
   }
 
   const [cmd, ...rest] = text.split(/\s+/);
@@ -1343,6 +1429,27 @@ async function handleTelegramAdminCommand(botToken, msg) {
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       text: tgRes?.ok ? "✅ Announcement posted to channel." : "❌ Failed to post announcement.",
+    });
+    return;
+  }
+
+  if (command === "/siteannounce") {
+    if (!argText) {
+      const current = await getSiteAnnouncement();
+      await tgCall(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: current
+          ? `📢 Current site banner:\n${current.text}\n\nSend /siteannounce clear to remove it, or /siteannounce <new message>`
+          : "Usage: /siteannounce Your website banner text (optional: | https://link)\nOr: /siteannounce clear",
+      });
+      return;
+    }
+    const saved = await setSiteAnnouncement(argText);
+    await tgCall(botToken, "sendMessage", {
+      chat_id: chatId,
+      text: saved
+        ? `📢 Website announcement updated:\n\n${saved.text}`
+        : "🗑 Website announcement cleared.",
     });
     return;
   }
@@ -2950,8 +3057,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/config") {
       const adEnabled =
         runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+      const announcement = await getSiteAnnouncement();
       return sendJson(res, 200, {
         adEnabled,
+        announcement,
         bannerTopHtml: adEnabled ? process.env.AD_BANNER_TOP_HTML || "" : "",
         bannerFooterHtml: adEnabled ? process.env.AD_BANNER_FOOTER_HTML || "" : "",
         nativeHtml: adEnabled ? process.env.AD_NATIVE_HTML || "" : "",

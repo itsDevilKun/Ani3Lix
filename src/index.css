@@ -164,3 +164,26 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes ani3lix-snowfall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0);
+  }
+  100% {
+    transform: translate3d(-12px, 105vh, 0);
+  }
+}
+
+.ani3lix-flake {
+  animation: ani3lix-snowfall linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ani3lix-snow {
+    display: none;
+  }
+}

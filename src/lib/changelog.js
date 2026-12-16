@@ -1,9 +1,18 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.5.2";
+export const APP_VERSION = "2.6.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.6.0",
+    date: "2026-12-16",
+    title: "Christmas Noel & Winter Frost Themes + Snowfall",
+    changes: [
+      { type: "Added", text: "Added Christmas Noel 🎄 (holly red, evergreen pine & fireplace gold) and Winter Frost ❄️ themes in Settings → Appearance & Theme." },
+      { type: "Added", text: "Added lightweight Winter Snowfall ❄️ overlay (auto-enabled with winter themes and toggleable anytime in Settings)." },
+    ],
+  },
   {
     version: "2.5.2",
     date: "2026-12-16",

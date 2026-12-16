@@ -4,6 +4,38 @@ const UI_PREFS_KEY = "ani3lix_ui_prefs_v1";
 
 export const THEMES = [
   {
+    id: "christmas",
+    name: "Christmas Noel 🎄",
+    swatch: "#ef4444",
+    vars: {
+      "--accent-300": "252 165 165",
+      "--accent-400": "248 113 113",
+      "--accent-500": "239 68 68",
+      "--accent-600": "220 38 38",
+      "--accent-700": "185 28 28",
+      "--accent-950": "69 10 10",
+      "--orb-1": "rgba(220, 38, 38, 0.22)",
+      "--orb-2": "rgba(16, 185, 129, 0.20)",
+      "--orb-3": "rgba(245, 158, 11, 0.14)",
+    },
+  },
+  {
+    id: "winter",
+    name: "Winter Frost ❄️",
+    swatch: "#38bdf8",
+    vars: {
+      "--accent-300": "125 211 252",
+      "--accent-400": "56 189 248",
+      "--accent-500": "14 165 233",
+      "--accent-600": "2 132 199",
+      "--accent-700": "3 105 161",
+      "--accent-950": "8 47 73",
+      "--orb-1": "rgba(56, 189, 248, 0.24)",
+      "--orb-2": "rgba(165, 243, 252, 0.14)",
+      "--orb-3": "rgba(99, 102, 241, 0.12)",
+    },
+  },
+  {
     id: "crimson",
     name: "Crimson Rose",
     swatch: "#f43f5e",
@@ -278,9 +310,10 @@ export function getUiPrefs() {
       blur: ["low", "normal", "high"].includes(raw.blur) ? raw.blur : "normal",
       orbs: typeof raw.orbs === "boolean" ? raw.orbs : true,
       liquidGlass: typeof raw.liquidGlass === "boolean" ? raw.liquidGlass : true,
+      snow: typeof raw.snow === "boolean" ? raw.snow : false,
     };
   } catch {
-    return { blur: "normal", orbs: true, liquidGlass: true };
+    return { blur: "normal", orbs: true, liquidGlass: true, snow: false };
   }
 }
 
@@ -293,6 +326,7 @@ export function applyUiPrefs(patch = {}) {
   root.classList.toggle("no-glass", !next.liquidGlass);
   try {
     localStorage.setItem(UI_PREFS_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("ani3lix:ui-prefs-changed", { detail: next }));
   } catch {}
   return next;
 }

@@ -141,7 +141,10 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
                 key={t.id}
                 type="button"
                 onClick={() => {
-                  setActiveTheme(applyTheme(t.id));
+                  const nextTheme = applyTheme(t.id);
+                  setActiveTheme(nextTheme);
+                  const isWinter = nextTheme === "christmas" || nextTheme === "winter";
+                  setUiPrefs(applyUiPrefs({ snow: isWinter }));
                   notify(`Theme changed to ${t.name}`);
                 }}
                 className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
@@ -256,6 +259,29 @@ export default function SettingsPage({ navigate, onOpenUpdates }) {
               }`}
             >
               {uiPrefs.orbs ? "ON" : "OFF"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-sky-300" />
+              <div>
+                <p className="text-sm font-semibold text-white">Winter Snowfall ❄️</p>
+                <p className="text-xs text-zinc-400">Gentle falling snow overlay (auto-pauses on Watch page)</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = applyUiPrefs({ snow: !uiPrefs.snow });
+                setUiPrefs(next);
+                notify(`Snowfall ${next.snow ? "enabled" : "disabled"}`);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                uiPrefs.snow ? "glass-pill-active text-white" : "glass-pill text-zinc-400"
+              }`}
+            >
+              {uiPrefs.snow ? "ON" : "OFF"}
             </button>
           </div>
         </div>

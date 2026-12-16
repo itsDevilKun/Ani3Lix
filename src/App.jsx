@@ -10,6 +10,8 @@ import { consumeOAuthHashIfPresent } from "./lib/anilistSync";
 import { initTelegramMiniApp } from "./lib/telegram";
 import { pullCloudSync, scheduleCloudSync } from "./lib/cloudSync";
 import { updatePageSeo } from "./lib/seo";
+import { getUiPrefs } from "./lib/themes";
+import SnowfallOverlay from "./components/SnowfallOverlay";
 
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const SchedulePage = lazy(() => import("./pages/SchedulePage"));
@@ -99,6 +101,13 @@ export default function App() {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showBackTop, setShowBackTop] = useState(false);
   const [miniPlayer, setMiniPlayer] = useState(null);
+  const [snowEnabled, setSnowEnabled] = useState(() => getUiPrefs().snow);
+
+  useEffect(() => {
+    const onUiPrefs = (e) => setSnowEnabled(Boolean(e.detail?.snow));
+    window.addEventListener("ani3lix:ui-prefs-changed", onUiPrefs);
+    return () => window.removeEventListener("ani3lix:ui-prefs-changed", onUiPrefs);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setShowBackTop(window.scrollY > 600);
@@ -296,6 +305,8 @@ export default function App() {
           style={{ background: "var(--orb-3)" }}
         />
       </div>
+
+      {snowEnabled && !watchMatch && <SnowfallOverlay />}
 
       <Navbar
         route={loc.path}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, Send, X, Radio, Play, Tag, Users } from "lucide-react";
+import { MessageCircle, Send, X, Radio, Play, Tag, Users, Pencil, Trash2, Reply, Check } from "lucide-react";
 import { getCloudAuth } from "../lib/cloudSync";
 import { getHistory, getLocalProfile } from "../lib/storage";
 import { pickTitle } from "../lib/api";
+import RichText from "./RichText";
 
 function formatAgo(ts) {
   const sec = Math.max(1, Math.floor((Date.now() - Number(ts || 0)) / 1000));
@@ -15,6 +16,7 @@ function formatAgo(ts) {
 }
 
 const QUICK_CHIPS = ["🔥", "😭", "❤️", "💀", "Peak!"];
+const CHAT_REACTIONS = ["❤️", "🔥", "😂", "👍"];
 
 export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
   const [open, setOpen] = useState(false);
@@ -26,8 +28,15 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
   const [attachCurrent, setAttachCurrent] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState("");
   const listEndRef = useRef(null);
   const drawerRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const cloudAuth = getCloudAuth();
+  const selfHandle = cloudAuth?.user?.username ? `@${cloudAuth.user.username.toLowerCase()}` : "";
 
   const latestWatched = open ? getHistory()[0] : null;
 
@@ -118,6 +127,9 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
           ep: latestWatched.episodeNumber || null,
         };
       }
+      if (replyTo?.author) {
+        payload.replyTo = replyTo;
+      }
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -131,11 +143,83 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
       }
       setText("");
       setAttachCurrent(false);
+      setReplyTo(null);
     } catch (err) {
       setError(err.message);
     } finally {
       setSending(false);
     }
+  }
+
+  function startReply(m) {
+    setReplyTo({
+      id: m.id,
+      author: m.author,
+      preview: String(m.text || "").slice(0, 70),
+    });
+    const mention = m.author?.startsWith("@") ? `${m.author} ` : `@${m.author} `;
+    setText((prev) => (prev.startsWith(mention) ? prev : `${mention}${prev}`).slice(0, 600));
+    inputRef.current?.focus();
+  }
+
+  async function handleSaveEdit(id) {
+    const trimmed = editText.trim();
+    if (!trimmed) return;
+    try {
+      const token = getCloudAuth()?.token;
+      const res = await fetch(`/api/chat/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ text: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to edit");
+      if (data.message) {
+        setMessages((prev) => prev.map((x) => (x.id === id ? data.message : x)));
+      }
+      setEditingId(null);
+      setEditText("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleDelete(id) {
+    try {
+      const token = getCloudAuth()?.token;
+      const res = await fetch(`/api/chat/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to delete");
+      }
+      setMessages((prev) => prev.filter((x) => x.id !== id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleReact(id, emoji) {
+    if (!cloudAuth?.token) return;
+    try {
+      const res = await fetch(`/api/chat/${encodeURIComponent(id)}/react`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cloudAuth.token}`,
+        },
+        body: JSON.stringify({ emoji }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.message) {
+        setMessages((prev) => prev.map((x) => (x.id === id ? data.message : x)));
+      }
+    } catch {}
   }
 
   return (
@@ -224,15 +308,96 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                     No messages yet — say hi to the Ani3Lix community!
                   </p>
                 ) : (
-                  messages.map((m) => (
-                    <div key={m.id} className="rounded-2xl bg-white/[0.05] border border-white/10 px-3 py-2 space-y-1">
+                  messages.map((m) => {
+                    const isMine = Boolean(selfHandle && String(m.author || "").toLowerCase() === selfHandle);
+                    const isEditing = editingId === m.id;
+                    return (
+                    <div key={m.id} className="group rounded-2xl bg-white/[0.05] border border-white/10 px-3 py-2 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className={`font-bold ${m.verified ? "text-violet-300" : "text-zinc-200"}`}>
                           {m.author}
                         </span>
-                        <span className="text-[10px] text-zinc-500">{formatAgo(m.createdAt)}</span>
+                        <div className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+                          {m.editedAt && <span className="italic">(edited)</span>}
+                          <span>{formatAgo(m.createdAt)}</span>
+                          {cloudAuth?.token && (
+                            <button
+                              type="button"
+                              onClick={() => startReply(m)}
+                              title="Reply / @mention"
+                              className="p-0.5 text-zinc-400 hover:text-white"
+                            >
+                              <Reply className="h-3 w-3" />
+                            </button>
+                          )}
+                          {isMine && !isEditing && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(m.id);
+                                  setEditText(m.text);
+                                }}
+                                title="Edit message"
+                                className="p-0.5 text-zinc-400 hover:text-white"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(m.id)}
+                                title="Delete message"
+                                className="p-0.5 text-zinc-400 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs text-zinc-100 break-words leading-relaxed">{m.text}</p>
+                      {m.replyTo?.author && (
+                        <div className="rounded-lg border-l-2 border-violet-400/70 bg-white/[0.04] px-2 py-1 text-[10px] text-zinc-400 truncate">
+                          <span className="font-semibold text-violet-300">{m.replyTo.author}</span>: {m.replyTo.preview}
+                        </div>
+                      )}
+                      {isEditing ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value)}
+                            maxLength={600}
+                            className="min-w-0 flex-1 rounded-lg border border-white/20 bg-black/50 px-2.5 py-1 text-xs text-white outline-none focus:border-violet-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(m.id)}
+                            className="rounded-lg glass-pill-active p-1.5 text-white"
+                            title="Save"
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg glass-pill p-1.5 text-zinc-300"
+                            title="Cancel"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-zinc-100 break-words leading-relaxed">
+                          <RichText
+                            text={m.text}
+                            onMentionClick={(mention) => {
+                              if (!cloudAuth?.token) return;
+                              setText((prev) => (prev ? `${prev} ${mention} ` : `${mention} `).slice(0, 600));
+                              inputRef.current?.focus();
+                            }}
+                          />
+                        </p>
+                      )}
                       {m.animeTag?.id && (
                         <button
                           type="button"
@@ -249,8 +414,33 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                           {m.animeTag.ep ? <span>• Ep {m.animeTag.ep}</span> : null}
                         </button>
                       )}
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {CHAT_REACTIONS.map((emoji) => {
+                          const list = Array.isArray(m.reactions?.[emoji]) ? m.reactions[emoji] : [];
+                          const active = selfHandle && list.includes(selfHandle);
+                          if (list.length === 0 && !cloudAuth?.token) return null;
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => handleReact(m.id, emoji)}
+                              className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] transition ${
+                                active
+                                  ? "glass-pill-active text-white"
+                                  : list.length > 0
+                                  ? "bg-white/10 text-zinc-200 hover:bg-white/20"
+                                  : "opacity-50 hover:opacity-100 text-zinc-400"
+                              }`}
+                            >
+                              <span>{emoji}</span>
+                              {list.length > 0 && <span>{list.length}</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  ))
+                  );
+                  })
                 )}
                 <div ref={listEndRef} />
               </div>
@@ -273,12 +463,26 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                   </div>
                 ) : (
                 <form onSubmit={handleSend} className="border-t border-white/10 p-3 space-y-2">
+                  {replyTo?.author && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.05] border border-violet-500/30 px-2.5 py-1 text-[10px] text-zinc-300">
+                      <span className="truncate">
+                        Replying to <strong className="text-violet-300">{replyTo.author}</strong>: {replyTo.preview}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReplyTo(null)}
+                        className="shrink-0 text-zinc-400 hover:text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {QUICK_CHIPS.map((chip) => (
                       <button
                         key={chip}
                         type="button"
-                        onClick={() => setText((prev) => (prev ? `${prev} ${chip}` : chip).slice(0, 300))}
+                        onClick={() => setText((prev) => (prev ? `${prev} ${chip}` : chip).slice(0, 600))}
                         className="shrink-0 rounded-full glass-pill px-2.5 py-0.5 text-[11px] font-semibold text-zinc-200 hover:text-white"
                       >
                         {chip}
@@ -300,10 +504,11 @@ export default function GlobalChatDrawer({ navigate, cloudEnabled }) {
                   {error && <p className="text-[11px] text-rose-400">{error}</p>}
                   <div className="flex items-center gap-2">
                     <input
+                      ref={inputRef}
                       type="text"
                       value={text}
                       onChange={(e) => setText(e.target.value)}
-                      maxLength={300}
+                      maxLength={600}
                       placeholder="Chat with anime fans..."
                       className="min-w-0 flex-1 rounded-full border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white placeholder-zinc-400 outline-none focus:border-violet-400"
                     />

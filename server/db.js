@@ -267,6 +267,15 @@ export async function redisCmd(command) {
       return "OK";
     }
 
+    if (op === "DEL") {
+      const key = String(command[1]);
+      await db.query("DELETE FROM ani3lix_kv WHERE key = $1", [key]);
+      await db.query("DELETE FROM ani3lix_lists WHERE key = $1", [key]);
+      await db.query("DELETE FROM ani3lix_hashes WHERE key = $1", [key]);
+      await db.query("DELETE FROM ani3lix_zsets WHERE key = $1", [key]);
+      return 1;
+    }
+
     if (op === "LPUSH") {
       const key = String(command[1]);
       const val = String(command[2] ?? "");

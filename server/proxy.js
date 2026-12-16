@@ -3020,7 +3020,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(
       204,
       applySecurityHeaders({
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization",
       })
     );
@@ -3173,6 +3173,24 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, updatedAt: syncData.updatedAt });
       }
     }
+    const mutateListById = async (redisKey, targetId, mutator) => {
+      const rawItems = await redisCmd(["LRANGE", redisKey, 0, 199]);
+      const items = parseRedisJsonList(rawItems);
+      const idx = items.findIndex((item) => String(item?.id) === String(targetId));
+      if (idx === -1) return { found: false, items };
+      const updated = mutator(items[idx]);
+      if (updated === null) {
+        items.splice(idx, 1);
+      } else {
+        items[idx] = updated;
+      }
+      await redisCmd(["DEL", redisKey]);
+      for (let i = items.length - 1; i >= 0; i--) {
+        await redisCmd(["LPUSH", redisKey, JSON.stringify(items[i])]);
+      }
+      return { found: true, item: updated, items };
+    };
+
     const commentsMatch = pathname.match(/^\/api\/comments\/(\d+)\/(\d+(?:\.\d+)?)$/);
     if (commentsMatch) {
       const [, cAnimeId, cEp] = commentsMatch;
@@ -3182,22 +3200,12 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, { comments: [], cloudEnabled: false });
         }
         const rawItems = await redisCmd(["LRANGE", listKey, 0, 99]);
-        const comments = Array.isArray(rawItems)
-          ? rawItems
-              .map((s) => {
-                try {
-                  return JSON.parse(s);
-                } catch {
-                  return null;
-                }
-              })
-              .filter(Boolean)
-          : [];
+        const comments = parseRedisJsonList(rawItems);
         return sendJson(res, 200, { comments, cloudEnabled: true });
       }
       if (req.method === "POST") {
         if (!CLOUD_ENABLED) {
-          return sendJson(res, 503, { error: "Cloud comments require Upstash Redis" });
+          return sendJson(res, 503, { error: "Cloud comments require Cloud DB" });
         }
         if (!(await checkRateLimit("comments", req, 15, 60_000))) {
           return sendJson(res, 429, { error: "Posting too fast — wait a moment" });
@@ -3210,24 +3218,93 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "Invalid JSON" });
         }
         const text = String(body?.text || "").trim();
-        if (!text || text.length > 500) {
-          return sendJson(res, 400, { error: "Comment must be 1-500 characters" });
+        if (!text || text.length > 800) {
+          return sendJson(res, 400, { error: "Comment must be 1-800 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
         if (!verifiedUser) {
           return sendJson(res, 401, { error: "Sign in to post a comment" });
         }
         const author = `@${verifiedUser}`;
+        const replyTo =
+          body?.replyTo && body.replyTo.author
+            ? {
+                id: String(body.replyTo.id || "").slice(0, 40),
+                author: String(body.replyTo.author || "").slice(0, 40),
+                preview: String(body.replyTo.preview || "").slice(0, 80),
+              }
+            : null;
         const comment = {
           id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
           author,
           verified: Boolean(verifiedUser),
           text,
+          replyTo,
+          likes: [],
           createdAt: Date.now(),
         };
         await redisCmd(["LPUSH", listKey, JSON.stringify(comment)]);
         await redisCmd(["LTRIM", listKey, 0, 99]);
         return sendJson(res, 201, { comment });
+      }
+    }
+    const commentItemMatch = pathname.match(/^\/api\/comments\/(\d+)\/(\d+(?:\.\d+)?)\/([a-zA-Z0-9_-]+)(?:\/(like))?$/);
+    if (commentItemMatch) {
+      const [, cAnimeId, cEp, cId, action] = commentItemMatch;
+      if (!CLOUD_ENABLED) return sendJson(res, 503, { error: "Cloud DB required" });
+      const verifiedUser = verifyAuthToken(req.headers.authorization);
+      if (!verifiedUser) return sendJson(res, 401, { error: "Sign in required" });
+      const listKey = `ani3lix:comments:${cAnimeId}:${cEp}`;
+      const actor = `@${verifiedUser}`.toLowerCase();
+
+      if (action === "like" && req.method === "POST") {
+        const result = await mutateListById(listKey, cId, (item) => {
+          const likes = Array.isArray(item.likes) ? [...item.likes] : [];
+          const has = likes.includes(actor);
+          return {
+            ...item,
+            likes: has ? likes.filter((u) => u !== actor) : [...likes, actor],
+          };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Comment not found" });
+        return sendJson(res, 200, { comment: result.item });
+      }
+      if (req.method === "PATCH") {
+        const raw = await readRequestBodyWithLimit(req, 8 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const nextText = String(body?.text || "").trim();
+        if (!nextText || nextText.length > 800) {
+          return sendJson(res, 400, { error: "Comment must be 1-800 characters" });
+        }
+        let forbidden = false;
+        const result = await mutateListById(listKey, cId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return { ...item, text: nextText, editedAt: Date.now() };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Comment not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only edit your own comment" });
+        return sendJson(res, 200, { comment: result.item });
+      }
+      if (req.method === "DELETE") {
+        let forbidden = false;
+        const result = await mutateListById(listKey, cId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return null;
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Comment not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only delete your own comment" });
+        return sendJson(res, 200, { ok: true, id: cId });
       }
     }
     const reactMatch = pathname.match(/^\/api\/reactions\/(\d+)\/(\d+(?:\.\d+)?)$/);
@@ -3366,8 +3443,8 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: "Invalid JSON" });
         }
         const text = String(body?.text || "").trim();
-        if (!text || text.length > 300) {
-          return sendJson(res, 400, { error: "Message must be 1-300 characters" });
+        if (!text || text.length > 600) {
+          return sendJson(res, 400, { error: "Message must be 1-600 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
         if (!verifiedUser) {
@@ -3382,18 +3459,101 @@ const server = http.createServer(async (req, res) => {
             ep: Number(body.animeTag.ep) > 0 ? Number(body.animeTag.ep) : null,
           };
         }
+        const replyTo =
+          body?.replyTo && body.replyTo.author
+            ? {
+                id: String(body.replyTo.id || "").slice(0, 40),
+                author: String(body.replyTo.author || "").slice(0, 40),
+                preview: String(body.replyTo.preview || "").slice(0, 80),
+              }
+            : null;
         const msg = {
           id: `${Date.now()}-${randomBytes(3).toString("hex")}`,
           author,
           verified: Boolean(verifiedUser),
           text,
           animeTag,
+          replyTo,
+          reactions: {},
           createdAt: Date.now(),
         };
         await redisCmd(["LPUSH", chatKey, JSON.stringify(msg)]);
         await redisCmd(["LTRIM", chatKey, 0, 79]);
         cache.delete("community:chat");
         return sendJson(res, 201, { message: msg });
+      }
+    }
+    const chatItemMatch = pathname.match(/^\/api\/chat\/([a-zA-Z0-9_-]+)(?:\/(react))?$/);
+    if (chatItemMatch) {
+      const [, chatId, action] = chatItemMatch;
+      if (!CLOUD_ENABLED) return sendJson(res, 503, { error: "Cloud DB required" });
+      const verifiedUser = verifyAuthToken(req.headers.authorization);
+      if (!verifiedUser) return sendJson(res, 401, { error: "Sign in required" });
+      const chatKey = "ani3lix:global_chat";
+      const actor = `@${verifiedUser}`.toLowerCase();
+
+      if (action === "react" && req.method === "POST") {
+        const raw = await readRequestBodyWithLimit(req, 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const emoji = String(body?.emoji || "").trim();
+        if (!["❤️", "🔥", "😂", "👍"].includes(emoji)) {
+          return sendJson(res, 400, { error: "Invalid reaction" });
+        }
+        const result = await mutateListById(chatKey, chatId, (item) => {
+          const reactions = { ...(item.reactions || {}) };
+          const list = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+          reactions[emoji] = list.includes(actor)
+            ? list.filter((u) => u !== actor)
+            : [...list, actor];
+          return { ...item, reactions };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Message not found" });
+        cache.delete("community:chat");
+        return sendJson(res, 200, { message: result.item });
+      }
+      if (req.method === "PATCH") {
+        const raw = await readRequestBodyWithLimit(req, 4 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const nextText = String(body?.text || "").trim();
+        if (!nextText || nextText.length > 600) {
+          return sendJson(res, 400, { error: "Message must be 1-600 characters" });
+        }
+        let forbidden = false;
+        const result = await mutateListById(chatKey, chatId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return { ...item, text: nextText, editedAt: Date.now() };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Message not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only edit your own message" });
+        cache.delete("community:chat");
+        return sendJson(res, 200, { message: result.item });
+      }
+      if (req.method === "DELETE") {
+        let forbidden = false;
+        const result = await mutateListById(chatKey, chatId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return null;
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Message not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only delete your own message" });
+        cache.delete("community:chat");
+        return sendJson(res, 200, { ok: true, id: chatId });
       }
     }
     const reviewsMatch = pathname.match(/^\/api\/reviews\/(\d+)$/);
@@ -3432,8 +3592,8 @@ const server = http.createServer(async (req, res) => {
         if (!Number.isFinite(rating) || rating < 1 || rating > 10) {
           return sendJson(res, 400, { error: "Rating must be between 1 and 10" });
         }
-        if (text.length < 5 || text.length > 600) {
-          return sendJson(res, 400, { error: "Review must be 5-600 characters" });
+        if (text.length < 5 || text.length > 1500) {
+          return sendJson(res, 400, { error: "Review must be 5-1500 characters" });
         }
         const verifiedUser = verifyAuthToken(req.headers.authorization);
         if (!verifiedUser) {
@@ -3447,11 +3607,80 @@ const server = http.createServer(async (req, res) => {
           rating,
           spoiler: Boolean(body?.spoiler),
           text,
+          likes: [],
           createdAt: Date.now(),
         };
         await redisCmd(["LPUSH", reviewKey, JSON.stringify(review)]);
         await redisCmd(["LTRIM", reviewKey, 0, 49]);
         return sendJson(res, 201, { review });
+      }
+    }
+    const reviewItemMatch = pathname.match(/^\/api\/reviews\/(\d+)\/([a-zA-Z0-9_-]+)(?:\/(like))?$/);
+    if (reviewItemMatch) {
+      const [, rAnimeId, rId, action] = reviewItemMatch;
+      if (!CLOUD_ENABLED) return sendJson(res, 503, { error: "Cloud DB required" });
+      const verifiedUser = verifyAuthToken(req.headers.authorization);
+      if (!verifiedUser) return sendJson(res, 401, { error: "Sign in required" });
+      const reviewKey = `ani3lix:reviews:${rAnimeId}`;
+      const actor = `@${verifiedUser}`.toLowerCase();
+
+      if (action === "like" && req.method === "POST") {
+        const result = await mutateListById(reviewKey, rId, (item) => {
+          const likes = Array.isArray(item.likes) ? [...item.likes] : [];
+          return {
+            ...item,
+            likes: likes.includes(actor) ? likes.filter((u) => u !== actor) : [...likes, actor],
+          };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Review not found" });
+        return sendJson(res, 200, { review: result.item });
+      }
+      if (req.method === "PATCH") {
+        const raw = await readRequestBodyWithLimit(req, 8 * 1024);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid JSON" });
+        }
+        const nextText = String(body?.text || "").trim();
+        const nextRating = body?.rating !== undefined ? Math.round(Number(body.rating)) : undefined;
+        if (nextText.length < 5 || nextText.length > 1500) {
+          return sendJson(res, 400, { error: "Review must be 5-1500 characters" });
+        }
+        if (nextRating !== undefined && (!Number.isFinite(nextRating) || nextRating < 1 || nextRating > 10)) {
+          return sendJson(res, 400, { error: "Rating must be between 1 and 10" });
+        }
+        let forbidden = false;
+        const result = await mutateListById(reviewKey, rId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return {
+            ...item,
+            text: nextText,
+            rating: nextRating !== undefined ? nextRating : item.rating,
+            spoiler: body?.spoiler !== undefined ? Boolean(body.spoiler) : item.spoiler,
+            editedAt: Date.now(),
+          };
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Review not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only edit your own review" });
+        return sendJson(res, 200, { review: result.item });
+      }
+      if (req.method === "DELETE") {
+        let forbidden = false;
+        const result = await mutateListById(reviewKey, rId, (item) => {
+          if (String(item.author || "").toLowerCase() !== actor) {
+            forbidden = true;
+            return item;
+          }
+          return null;
+        });
+        if (!result.found) return sendJson(res, 404, { error: "Review not found" });
+        if (forbidden) return sendJson(res, 403, { error: "You can only delete your own review" });
+        return sendJson(res, 200, { ok: true, id: rId });
       }
     }
     const pollMatch = pathname.match(/^\/api\/poll\/(\d+)\/(\d+(?:\.\d+)?)$/);

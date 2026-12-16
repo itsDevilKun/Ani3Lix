@@ -1,9 +1,20 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.4.2";
+export const APP_VERSION = "2.5.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.5.0",
+    date: "2026-12-16",
+    title: "Edit, Delete, @Mentions, Replies & Reactions in Chat, Comments & Reviews",
+    changes: [
+      { type: "Added", text: "Edit & Delete support on your own Global Chat messages, Episode Comments, and Reviews (with rating/spoiler editing)." },
+      { type: "Added", text: "Reply-to quote previews and clickable @username mentions across Global Chat, Comments, and Reviews." },
+      { type: "Added", text: "Emoji reactions (❤️ 🔥 😂 👍) in Global Chat and Helpful likes on Episode Comments and Reviews." },
+      { type: "Improved", text: "Increased character limits: 600 chars in Global Chat, 800 in Comments, and 1500 in Reviews." },
+    ],
+  },
   {
     version: "2.4.2",
     date: "2026-12-16",

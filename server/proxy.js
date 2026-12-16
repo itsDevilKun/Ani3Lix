@@ -3067,6 +3067,7 @@ const server = http.createServer(async (req, res) => {
         headScript: adEnabled ? process.env.AD_HEAD_SCRIPT || "" : "",
         supportUrl: process.env.SUPPORT_URL || "",
         telegramChannelUrl: process.env.TELEGRAM_CHANNEL_URL || "",
+        redditUrl: process.env.REDDIT_URL || "https://www.reddit.com/r/Ani3LixClan",
         cloudEnabled: CLOUD_ENABLED,
         anilistClientId: process.env.ANILIST_CLIENT_ID || "",
         disqusShortname: process.env.DISQUS_SHORTNAME || "",

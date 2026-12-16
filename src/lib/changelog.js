@@ -1,9 +1,17 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.4.1";
 
 export const CHANGELOG = [
+  {
+    version: "2.4.1",
+    date: "2026-12-16",
+    title: "Footer Reddit & Telegram Community Links",
+    changes: [
+      { type: "Added", text: "Added Official Reddit (r/Ani3LixClan) link to the site footer and fixed Telegram channel link binding." },
+    ],
+  },
   {
     version: "2.4.0",
     date: "2026-12-16",

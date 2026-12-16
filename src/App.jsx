@@ -368,14 +368,24 @@ export default function App() {
                 {item.label}
               </button>
             ))}
-            {isSafeHttpUrl(siteConfig.telegramUrl) && (
+            {isSafeHttpUrl(siteConfig.telegramChannelUrl || siteConfig.telegramUrl) && (
               <a
-                href={siteConfig.telegramUrl}
+                href={siteConfig.telegramChannelUrl || siteConfig.telegramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="transition hover:text-white"
               >
                 Telegram
+              </a>
+            )}
+            {isSafeHttpUrl(siteConfig.redditUrl) && (
+              <a
+                href={siteConfig.redditUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition hover:text-white"
+              >
+                Reddit
               </a>
             )}
             {isSafeHttpUrl(siteConfig.supportUrl) && (

@@ -7,7 +7,7 @@
 **Modern Liquid Glass Anime Streaming Web App**
 
 [![Live Site](https://img.shields.io/badge/Live-ani3lix.cv-e11d48?style=for-the-badge)](https://ani3lix.cv/)
-[![Version](https://img.shields.io/badge/Version-2.4.0-18181b?style=for-the-badge)](./src/lib/changelog.js)
+[![Version](https://img.shields.io/badge/Version-2.4.1-18181b?style=for-the-badge)](./src/lib/changelog.js)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-16a34a?style=for-the-badge)](https://nodejs.org/)
 
 </div>
@@ -111,7 +111,8 @@ pnpm start
 | `TELEGRAM_BOT_TOKEN` | — | Bot token from `@BotFather` for admin panel, broadcasts & autoposter |
 | `TELEGRAM_CHANNEL_ID` | — | Main Telegram channel (`@channel` or `-100...`) for broadcasts & fallback feed |
 | `TELEGRAM_ADMIN_IDS` | — | Comma-separated Telegram user IDs allowed to access `/admin` |
-| `TELEGRAM_CHANNEL_URL` | — | Optional invite link (`https://t.me/...`) shown in Settings → About |
+| `TELEGRAM_CHANNEL_URL` | — | Optional invite link (`https://t.me/...`) shown in Settings → About and footer |
+| `REDDIT_URL` | `https://www.reddit.com/r/Ani3LixClan` | Official subreddit link shown in the site footer |
 | `GISCUS_REPO` / `GISCUS_REPO_ID` / `GISCUS_CATEGORY` / `GISCUS_CATEGORY_ID` | — | Optional GitHub Giscus comments configuration |
 | `DISQUS_SHORTNAME` | — | Optional Disqus shortname (fallback when Giscus is not set) |
 | `AD_ENABLED` | `true` | Set to `false` to disable all ad slots globally |

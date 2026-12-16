@@ -9,6 +9,7 @@ export const DEFAULT_SITE_CONFIG = {
   headScript: "",
   supportUrl: "",
   telegramChannelUrl: "",
+  redditUrl: "https://www.reddit.com/r/Ani3LixClan",
   cloudEnabled: false,
   anilistClientId: "",
   disqusShortname: "",

@@ -123,6 +123,8 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
 
   const initialPlayerPrefs = useMemo(() => getPlayerPrefs(), []);
   const [selectedProvider, setSelectedProvider] = useState(queryParams.get("provider") || "");
+  const selectedProviderRef = useRef(selectedProvider);
+  selectedProviderRef.current = selectedProvider;
   const [audio, setAudio] = useState(() => {
     const qAudio = queryParams.get("audio");
     if (qAudio === "dub" || qAudio === "sub") return qAudio;
@@ -239,32 +241,32 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
       const availableKeys = Object.keys(map);
       if (availableKeys.length === 0) return;
 
-      setSelectedProvider((prev) => {
-        if (prev && map[prev]) return prev;
-        const savedProvider = getPreferredProvider();
-        const initialProvider =
-          reqProvider && map[reqProvider]
-            ? reqProvider
-            : savedProvider && map[savedProvider]
-            ? savedProvider
-            : availableKeys[0];
-        const pData = map[initialProvider];
-        const reqAudio = queryParams.get("audio") === "dub" ? "dub" : "sub";
-        const initialAudio =
-          pData[reqAudio]?.length > 0
-            ? reqAudio
-            : pData.sub?.length > 0
-            ? "sub"
-            : "dub";
-        setAudio(initialAudio);
+      const cur = selectedProviderRef.current;
+      if (cur && map[cur]) return;
+      const savedProvider = getPreferredProvider();
+      const initialProvider =
+        reqProvider && map[reqProvider]
+          ? reqProvider
+          : savedProvider && map[savedProvider]
+          ? savedProvider
+          : availableKeys[0];
+      const pData = map[initialProvider];
+      const reqAudio = queryParams.get("audio") === "dub" ? "dub" : "sub";
+      const initialAudio =
+        pData[reqAudio]?.length > 0
+          ? reqAudio
+          : pData.sub?.length > 0
+          ? "sub"
+          : "dub";
+      setAudio(initialAudio);
 
-        const list = pData[initialAudio] || [];
-        const reqEpNum = Number(queryParams.get("ep")) || savedHistory?.episodeNumber || 1;
-        const match =
-          list.find((e) => Number(e.number) === reqEpNum) || list[0] || null;
-        setSelectedEp(match);
-        return initialProvider;
-      });
+      const list = pData[initialAudio] || [];
+      const reqEpNum = Number(queryParams.get("ep")) || savedHistory?.episodeNumber || 1;
+      const match =
+        list.find((e) => Number(e.number) === reqEpNum) || list[0] || null;
+      selectedProviderRef.current = initialProvider;
+      setSelectedProvider(initialProvider);
+      setSelectedEp(match);
     };
 
     // Stage 1: Fast providers first so playback begins immediately
@@ -290,11 +292,8 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
           if (cancelled) return;
           const restMap = extractProvidersMap(res);
           if (Object.keys(restMap).length > 0) {
-            setProvidersMap((prev) => {
-              const merged = { ...prev, ...restMap };
-              applySelectionIfNeeded(merged);
-              return merged;
-            });
+            setProvidersMap((prev) => ({ ...prev, ...restMap }));
+            applySelectionIfNeeded(restMap);
           }
         })
         .catch(() => {})
@@ -316,6 +315,14 @@ export default function WatchPage({ animeId, queryParams, navigate, onMinimize, 
     const list = pData[audio] || [];
     return [...list].sort((a, b) => Number(a.number) - Number(b.number));
   }, [providersMap, selectedProvider, audio]);
+
+  useEffect(() => {
+    const reqEp = Number(queryParams.get("ep"));
+    if (!reqEp || !currentEpisodes.length) return;
+    if (Number(selectedEp?.number) === reqEp) return;
+    const match = currentEpisodes.find((e) => Number(e.number) === reqEp);
+    if (match) setSelectedEp(match);
+  }, [queryParams.get("ep"), currentEpisodes]);
 
   useEffect(() => {
     if (!currentEpisodes.length) return;

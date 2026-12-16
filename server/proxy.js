@@ -189,7 +189,36 @@ async function sendTelegramStatsBroadcast() {
   return true;
 }
 
-let runtimeAdsOverride = null;
+let runtimeAdsOverride; // undefined = not loaded, null = use env, boolean = override
+const ADS_OVERRIDE_KEY = "ani3lix:runtime:ads_enabled";
+
+async function getAdsEnabled() {
+  if (runtimeAdsOverride === undefined) {
+    if (CLOUD_ENABLED) {
+      try {
+        const raw = await redisCmd(["GET", ADS_OVERRIDE_KEY]);
+        if (raw === "true") runtimeAdsOverride = true;
+        else if (raw === "false") runtimeAdsOverride = false;
+        else runtimeAdsOverride = null;
+      } catch {
+        runtimeAdsOverride = null;
+      }
+    } else {
+      runtimeAdsOverride = null;
+    }
+  }
+  return runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+}
+
+async function setAdsEnabled(val) {
+  runtimeAdsOverride = Boolean(val);
+  if (CLOUD_ENABLED) {
+    try {
+      await redisCmd(["SET", ADS_OVERRIDE_KEY, runtimeAdsOverride ? "true" : "false"]);
+    } catch {}
+  }
+  return runtimeAdsOverride;
+}
 const SITE_ANNOUNCEMENT_KEY = "ani3lix:site_announcement";
 let siteAnnouncementCache; // undefined = not loaded, null = none, object = active
 
@@ -743,8 +772,7 @@ async function postAnnouncementToChannel(botToken, channelId, argText) {
 async function buildAdminPanelView(view = "main", note = "") {
   const activeUsers = pruneAndCountActiveUsers();
   const uptimeHrs = ((Date.now() - SERVER_START_MS) / 3600_000).toFixed(2);
-  const adsOn =
-    runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+  const adsOn = await getAdsEnabled();
   const rules = await getAutopostRules();
   const ruleEntries = Object.entries(rules);
   const divider = "━━━━━━━━━━━━━━━━━━━━";
@@ -1166,11 +1194,10 @@ async function handleTelegramCallbackQuery(botToken, cb) {
   } else if (data === "adm:ads") {
     view = "ads";
   } else if (data === "adm:toggleads") {
-    const current =
-      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
-    runtimeAdsOverride = !current;
+    const current = await getAdsEnabled();
+    const next = await setAdsEnabled(!current);
     view = "ads";
-    note = `Ads switched to <b>${runtimeAdsOverride ? "🟢 ENABLED" : "🔴 PAUSED"}</b>.`;
+    note = `Ads switched to <b>${next ? "🟢 ENABLED" : "🔴 PAUSED"}</b>.`;
   } else if (data === "adm:broadcast") {
     view = "broadcast";
   } else if (data === "adm:bc_stats") {
@@ -1402,8 +1429,7 @@ async function handleTelegramAdminCommand(botToken, msg) {
   if (command === "/stats") {
     const activeUsers = pruneAndCountActiveUsers();
     const uptimeHrs = ((Date.now() - SERVER_START_MS) / 3600_000).toFixed(2);
-    const adsOn =
-      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+    const adsOn = await getAdsEnabled();
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
@@ -1480,12 +1506,11 @@ async function handleTelegramAdminCommand(botToken, msg) {
   }
 
   if (command === "/toggleads") {
-    const current =
-      runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
-    runtimeAdsOverride = !current;
+    const current = await getAdsEnabled();
+    const next = await setAdsEnabled(!current);
     await tgCall(botToken, "sendMessage", {
       chat_id: chatId,
-      text: `💰 Ads are now ${runtimeAdsOverride ? "ENABLED" : "PAUSED"} (live).`,
+      text: `💰 Ads are now ${next ? "ENABLED" : "PAUSED"} (saved).`,
     });
     return;
   }
@@ -3080,8 +3105,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (pathname === "/api/config") {
-      const adEnabled =
-        runtimeAdsOverride !== null ? runtimeAdsOverride : process.env.AD_ENABLED !== "false";
+      const adEnabled = await getAdsEnabled();
       const announcement = await getSiteAnnouncement();
       return sendJson(res, 200, {
         adEnabled,

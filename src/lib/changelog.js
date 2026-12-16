@@ -1,9 +1,19 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.5.1";
+export const APP_VERSION = "2.5.2";
 
 export const CHANGELOG = [
+  {
+    version: "2.5.2",
+    date: "2026-12-16",
+    title: "Persistent Ads Toggle, Episode Deep-Link & Auto-Next Stability",
+    changes: [
+      { type: "Fixed", text: "Persisted Telegram /toggleads state in Neon PostgreSQL so ad overrides survive deploys and restarts." },
+      { type: "Fixed", text: "Fixed WatchPage ?ep= deep-linking when switching episodes of the same anime and cleaned up nested state updates." },
+      { type: "Fixed", text: "Prevented Auto-Next 5-second countdown timer from resetting during video re-renders." },
+    ],
+  },
   {
     version: "2.5.1",
     date: "2026-12-16",

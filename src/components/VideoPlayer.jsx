@@ -530,12 +530,12 @@ export default function VideoPlayer({
     if (nextCountdown === null) return;
     if (nextCountdown <= 0) {
       setNextCountdown(null);
-      onNext?.();
+      navRef.current.onNext?.();
       return;
     }
     const t = setTimeout(() => setNextCountdown((c) => (c === null ? null : c - 1)), 1000);
     return () => clearTimeout(t);
-  }, [nextCountdown, onNext]);
+  }, [nextCountdown]);
 
   // Keyboard shortcuts
   useEffect(() => {

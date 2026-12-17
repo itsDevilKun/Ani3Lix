@@ -1,9 +1,19 @@
 const SEEN_VERSION_KEY = "ani3lix_seen_version_v1";
 const SEEN_SHA_KEY = "ani3lix_seen_sha_v1";
 
-export const APP_VERSION = "2.6.0";
+export const APP_VERSION = "2.6.1";
 
 export const CHANGELOG = [
+  {
+    version: "2.6.1",
+    date: "2026-12-17",
+    title: "Faster Player Auto-Hide, Custom Avatars & Bulk AniList Push",
+    changes: [
+      { type: "Improved", text: "Video player controls overlay now auto-hides in 1.6s (down from 3.2s) with a lighter gradient tint so it doesn't obscure dark scenes." },
+      { type: "Added", text: "Profile Picture customization in Profile → Edit Profile / Change Avatar (upload & auto-resize photo, paste image URL, or reset to default)." },
+      { type: "Added", text: "Bulk 'Push Watched' button in Profile → AniList Account Sync to push all locally watched episode progress to AniList at once." },
+    ],
+  },
   {
     version: "2.6.0",
     date: "2026-12-16",

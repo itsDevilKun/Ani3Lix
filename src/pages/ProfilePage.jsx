@@ -18,6 +18,7 @@ import {
   ListPlus,
   Plus,
   Share2,
+  Camera,
 } from "lucide-react";
 import {
   WATCHLIST_STATUSES,
@@ -42,6 +43,7 @@ import {
   saveAniListAuth,
   fetchAniListViewer,
   fetchAniListWatchlist,
+  pushAllWatchedToAniList,
 } from "../lib/anilistSync";
 import { useSiteConfig } from "../lib/config";
 import {
@@ -66,6 +68,7 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const [editing, setEditing] = useState(false);
   const [nameInput, setNameInput] = useState(localProfile.displayName);
   const [bioInput, setBioInput] = useState(localProfile.bio);
+  const [avatarInput, setAvatarInput] = useState(localProfile.avatarUrl || "");
 
   const [tab, setTab] = useState(initialTab);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -77,8 +80,10 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
   const [showTokenBox, setShowTokenBox] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [pushProgress, setPushProgress] = useState(null);
   const [statusMsg, setStatusMsg] = useState("");
   const fileInputRef = useRef(null);
+  const avatarFileRef = useRef(null);
 
   const watchedEpsCount = getTotalWatchedEpisodesCount();
   const estHours = Math.round((watchedEpsCount * 24) / 60);
@@ -90,13 +95,56 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
 
   function handleSaveLocalProfile(e) {
     e.preventDefault();
+    const cleanAvatar = avatarInput.trim();
+    const safeAvatar =
+      !cleanAvatar ||
+      cleanAvatar.startsWith("data:image/") ||
+      cleanAvatar.startsWith("https://") ||
+      cleanAvatar.startsWith("http://")
+        ? cleanAvatar
+        : localProfile.avatarUrl || "";
     const updated = setLocalProfile({
       displayName: nameInput.trim() || "Otaku Guest",
       bio: bioInput.trim() || "Streaming anime on Ani3Lix",
+      avatarUrl: safeAvatar,
     });
     setLocalProfileState(updated);
     setEditing(false);
     notify("Profile updated!");
+  }
+
+  function handleAvatarFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      notify("Please select an image file");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 256;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        setAvatarInput(dataUrl);
+        const updated = setLocalProfile({ avatarUrl: dataUrl });
+        setLocalProfileState(updated);
+        notify("Profile picture updated!");
+      };
+      img.onerror = () => notify("Could not read image");
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
   }
 
   function handleConnectOAuth() {
@@ -130,6 +178,27 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
     }
   }
 
+  async function handlePushAllAniList() {
+    if (!alAuth?.token) return;
+    setSyncing(true);
+    setPushProgress({ done: 0, total: 0, title: "" });
+    try {
+      const res = await pushAllWatchedToAniList((p) => setPushProgress(p));
+      if (res.total === 0) {
+        notify("No watched episodes found to push.");
+      } else if (res.failed > 0) {
+        notify(`Pushed ${res.synced}/${res.total} anime to AniList (${res.failed} failed).`);
+      } else {
+        notify(`Pushed watched episodes for ${res.synced} anime to AniList!`);
+      }
+    } catch (err) {
+      notify(err.message || "Push to AniList failed");
+    } finally {
+      setSyncing(false);
+      setPushProgress(null);
+    }
+  }
+
   async function handlePullAniList() {
     if (!alAuth?.token || !alAuth?.viewer?.id) return;
     setSyncing(true);
@@ -142,6 +211,27 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
       notify(err.message || "Sync failed");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handlePushAllAniList() {
+    if (!alAuth?.token) return;
+    setSyncing(true);
+    setPushProgress({ done: 0, total: 0, title: "" });
+    try {
+      const res = await pushAllWatchedToAniList((p) => setPushProgress(p));
+      if (res.total === 0) {
+        notify("No watched episodes found to push.");
+      } else if (res.failed > 0) {
+        notify(`Pushed ${res.synced}/${res.total} anime to AniList (${res.failed} failed).`);
+      } else {
+        notify(`Pushed watched episodes for ${res.synced} anime to AniList!`);
+      }
+    } catch (err) {
+      notify(err.message || "Push to AniList failed");
+    } finally {
+      setSyncing(false);
+      setPushProgress(null);
     }
   }
 
@@ -181,7 +271,7 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
 
   const tgUser = getTelegramUser();
   const displayName = alAuth?.viewer?.name || tgUser?.name || localProfile.displayName;
-  const avatarUrl = alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
+  const avatarUrl = localProfile.avatarUrl || alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
   const filteredWatchlist =
     statusFilter === "all"
       ? watchlist
@@ -193,17 +283,27 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
       <section className="rounded-3xl glass-panel p-5 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={displayName}
-                className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover ring-2 ring-violet-400/50 shadow-lg"
-              />
-            ) : (
-              <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl glass-pill-active text-2xl font-extrabold text-white shadow-lg">
-                {displayName.slice(0, 2).toUpperCase()}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              title="Change Profile Picture"
+              className="relative group shrink-0 rounded-2xl focus:outline-none"
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover ring-2 ring-violet-400/50 shadow-lg transition group-hover:brightness-75"
+                />
+              ) : (
+                <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl glass-pill-active text-2xl font-extrabold text-white shadow-lg transition group-hover:brightness-75">
+                  {displayName.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full glass-pill-active border border-white/25 text-white shadow-md">
+                <Camera className="h-3 w-3" />
+              </span>
+            </button>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -233,16 +333,14 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!alAuth?.viewer && (
-              <button
-                type="button"
-                onClick={() => setEditing((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:text-white"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                {editing ? "Cancel" : "Edit Profile"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:text-white"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              {editing ? "Cancel" : alAuth?.viewer ? "Change Avatar" : "Edit Profile"}
+            </button>
             <button
               type="button"
               onClick={() => navigate("/settings")}
@@ -254,32 +352,81 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
           </div>
         </div>
 
-        {editing && !alAuth?.viewer && (
+        {editing && (
           <form onSubmit={handleSaveLocalProfile} className="mt-5 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Display Name
+            {!alAuth?.viewer && (
+              <>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={nameInput}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    className="w-full rounded-xl glass-pill px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Bio / Status
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={bioInput}
+                    onChange={(e) => setBioInput(e.target.value)}
+                    className="w-full rounded-xl glass-pill px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="sm:col-span-2 space-y-2">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Profile Picture (Upload Image or Paste URL)
               </label>
-              <input
-                type="text"
-                maxLength={32}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                className="w-full rounded-xl glass-pill px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={avatarFileRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => avatarFileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl glass-pill px-3 py-2 text-xs font-semibold text-white hover:brightness-110"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload Photo
+                </button>
+                <input
+                  type="url"
+                  value={avatarInput.startsWith("data:") ? "" : avatarInput}
+                  onChange={(e) => setAvatarInput(e.target.value)}
+                  placeholder={avatarInput.startsWith("data:") ? "Uploaded custom photo (paste URL to replace)" : "https://example.com/avatar.jpg"}
+                  className="min-w-[200px] flex-1 rounded-xl glass-pill px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-400"
+                />
+                {(localProfile.avatarUrl || avatarInput) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarInput("");
+                      const updated = setLocalProfile({ avatarUrl: "" });
+                      setLocalProfileState(updated);
+                      notify("Reset to default avatar");
+                    }}
+                    className="rounded-xl glass-pill px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Bio / Status
-              </label>
-              <input
-                type="text"
-                maxLength={80}
-                value={bioInput}
-                onChange={(e) => setBioInput(e.target.value)}
-                className="w-full rounded-xl glass-pill px-3 py-2 text-sm text-white outline-none focus:border-violet-400"
-              />
-            </div>
+
             <div className="sm:col-span-2 flex justify-end">
               <button
                 type="submit"
@@ -483,8 +630,20 @@ export default function ProfilePage({ navigate, initialTab = "watchlist" }) {
                   onClick={handlePullAniList}
                   className="inline-flex items-center gap-1.5 rounded-full glass-pill-active px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncing && !pushProgress ? "animate-spin" : ""}`} />
                   Pull List
+                </button>
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={handlePushAllAniList}
+                  title="Push all locally watched episodes to AniList"
+                  className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  <Upload className={`h-3.5 w-3.5 ${pushProgress ? "animate-pulse" : ""}`} />
+                  {pushProgress && pushProgress.total > 0
+                    ? `Pushing ${pushProgress.done}/${pushProgress.total}...`
+                    : "Push Watched"}
                 </button>
                 <button
                   type="button"

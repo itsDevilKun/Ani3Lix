@@ -352,7 +352,7 @@ export default function VideoPlayer({
   const scheduleHide = (isPlayingNow = isVideoPlaying()) => {
     clearTimeout(hideTimerRef.current);
     if (!isPlayingNow || showSettingsRef.current) return;
-    hideTimerRef.current = setTimeout(() => setShowControls(false), 3200);
+    hideTimerRef.current = setTimeout(() => setShowControls(false), 1600);
   };
 
   const revealControls = () => {
@@ -1187,7 +1187,7 @@ export default function VideoPlayer({
 
             {/* Custom Frosted Glass Controls Overlay */}
             <div
-              className={`absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/15 to-black/45 transition-opacity duration-200 pointer-events-none ${
+              className={`absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/65 via-transparent to-black/25 transition-opacity duration-200 pointer-events-none ${
                 showControls || !playing ? "opacity-100" : "opacity-0"
               }`}
             >

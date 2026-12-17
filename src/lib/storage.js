@@ -170,6 +170,7 @@ export function getLocalProfile() {
   return {
     displayName: "Otaku Guest",
     bio: "Streaming anime on Ani3Lix",
+    avatarUrl: "",
     ...safeRead(LOCAL_PROFILE_KEY, {}),
   };
 }
@@ -178,6 +179,11 @@ export function setLocalProfile(patch) {
   const next = { ...getLocalProfile(), ...patch };
   safeWrite(LOCAL_PROFILE_KEY, next);
   return next;
+}
+
+export function getAllWatchedEpisodesMap() {
+  const all = safeRead(WATCHED_EPS_KEY, {});
+  return all && typeof all === "object" ? all : {};
 }
 
 export function getTotalWatchedEpisodesCount() {

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Search, Flame, Compass, Play, X, Calendar, Bell, User, Settings, Sparkles } from "lucide-react";
 import { searchAnime, fetchSchedule, pickTitle } from "../lib/api";
 import { getAniListAuth } from "../lib/anilistSync";
-import { getHistory, getWatchlist } from "../lib/storage";
+import { getHistory, getWatchlist, getLocalProfile } from "../lib/storage";
 import { getTelegramUser } from "../lib/telegram";
 
 const RECENT_SEARCHES_KEY = "ani3lix_recent_searches_v1";
@@ -38,6 +38,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
     try { return Number(localStorage.getItem("ani3lix_alerts_seen_v1") || 0); } catch { return 0; }
   });
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
+  const [localAvatar, setLocalAvatar] = useState(() => getLocalProfile().avatarUrl || "");
   const boxRef = useRef(null);
   const notifRef = useRef(null);
 
@@ -52,6 +53,12 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
     }
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  useEffect(() => {
+    const syncAvatar = () => setLocalAvatar(getLocalProfile().avatarUrl || "");
+    window.addEventListener("ani3lix:storage-changed", syncAvatar);
+    return () => window.removeEventListener("ani3lix:storage-changed", syncAvatar);
   }, []);
 
   useEffect(() => {
@@ -118,7 +125,7 @@ export default function Navbar({ route, navigate, hasUnseenUpdate, onOpenUpdates
   ];
   const alAuth = getAniListAuth();
   const tgUser = getTelegramUser();
-  const avatarUrl = alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
+  const avatarUrl = localAvatar || alAuth?.viewer?.avatar?.medium || tgUser?.photoUrl || "";
 
   return (
     <>

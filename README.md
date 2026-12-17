@@ -7,7 +7,7 @@
 **Modern Liquid Glass Anime Streaming Web App**
 
 [![Live Site](https://img.shields.io/badge/Live-ani3lix.cv-e11d48?style=for-the-badge)](https://ani3lix.cv/)
-[![Version](https://img.shields.io/badge/Version-2.6.0-18181b?style=for-the-badge)](./src/lib/changelog.js)
+[![Version](https://img.shields.io/badge/Version-2.6.1-18181b?style=for-the-badge)](./src/lib/changelog.js)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-16a34a?style=for-the-badge)](https://nodejs.org/)
 
 </div>
